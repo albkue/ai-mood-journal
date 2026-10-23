@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../services/api_service.dart';
+import 'dart:convert';
 
 class JournalEntryScreen extends StatefulWidget {
   const JournalEntryScreen({super.key});
@@ -8,11 +10,13 @@ class JournalEntryScreen extends StatefulWidget {
 }
 
 class _JournalEntryScreenState extends State<JournalEntryScreen> {
+  final _titleController = TextEditingController();
   final _contentController = TextEditingController();
   bool _isLoading = false;
 
   @override
   void dispose() {
+    _titleController.dispose();
     _contentController.dispose();
     super.dispose();
   }
@@ -27,16 +31,40 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
 
     setState(() => _isLoading = true);
 
-    // TODO: Call API to save entry
-    await Future.delayed(const Duration(seconds: 1));
+    try {
+      final response = await ApiService.post('/journal/entries', {
+        'title': _titleController.text.trim(),
+        'content': _contentController.text.trim(),
+      });
 
-    setState(() => _isLoading = false);
-
-    if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Entry saved!')));
-      _contentController.clear();
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Entry saved! Analysis in progress...'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+          _titleController.clear();
+          _contentController.clear();
+        }
+      } else {
+        final error =
+            jsonDecode(response.body)['detail'] ?? 'Failed to save entry';
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(error)));
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -52,6 +80,18 @@ class _JournalEntryScreenState extends State<JournalEntryScreen> {
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
+          TextField(
+            controller: _titleController,
+            decoration: InputDecoration(
+              hintText: 'Title (optional)',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              filled: true,
+              fillColor: Colors.grey[100],
+            ),
+          ),
+          const SizedBox(height: 12),
           Expanded(
             child: TextField(
               controller: _contentController,

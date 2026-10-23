@@ -20,9 +20,15 @@ def run_ml_analysis(entry_id: int, user_id: int):
     from app.database import SessionLocal
     from app.repositories import JournalRepository
     import sys, os
-    _ml_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'ml'))
-    if _ml_root not in sys.path:
-        sys.path.insert(0, _ml_root)
+    _ml_paths = [
+        os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'ml')),
+        '/ml',
+        os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'ml')),
+    ]
+    for _p in _ml_paths:
+        if os.path.exists(_p) and _p not in sys.path:
+            sys.path.insert(0, _p)
+            break
     from services.entry_analyzer import get_entry_analyzer
     from services.insights_service import get_insights_service
     

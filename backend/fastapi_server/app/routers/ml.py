@@ -11,10 +11,21 @@ from app.repositories import JournalRepository
 # Import ML services
 import sys
 import os
-# Add ML root directory to Python path
-_ml_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'ml'))
-if _ml_root not in sys.path:
-    sys.path.insert(0, _ml_root)
+
+# Try multiple paths for local dev vs Docker
+_ml_paths = [
+    # Local dev: project_root/ml
+    os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'ml')),
+    # Docker: /ml (mounted at container root)
+    '/ml',
+    # Docker alternative: same level as /app
+    os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'ml')),
+]
+for _p in _ml_paths:
+    if os.path.exists(_p) and _p not in sys.path:
+        sys.path.insert(0, _p)
+        break
+
 from services.insights_service import get_insights_service
 
 router = APIRouter(prefix="/ml", tags=["machine_learning"])
@@ -218,3 +229,51 @@ def get_weekly_patterns(
     entries_data = _entries_to_dicts(entries)
     
     return insights_service.get_weekly_patterns(entries_data)
+
+
+@router.get("/topic-patterns")
+def get_topic_patterns(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_active_user)
+):
+    """Get topic-emotion correlation patterns.
+    
+    Explains WHY certain emotions are predicted for specific topics:
+    - Groups entries by dominant topic
+    - Shows emotion breakdown per topic
+    - Identifies patterns (e.g., "Topic 19 texts always have high love scores")
+    """
+    entries = journal_repo.get_analyzed_entries(db, current_user.id)
+    entries_data = _entries_to_dicts(entries)
+    
+    return insights_service.get_topic_emotion_patterns(entries_data)
+
+
+@router.get("/entries/{entry_id}/explanation")
+def get_entry_explanation(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_active_user)
+):
+    """Get explanation for WHY a specific entry got its emotion prediction."""
+    entry = journal_repo.get_by_id_and_user(db, entry_id, current_user.id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    
+    # Get all user's entries for pattern context
+    all_entries = journal_repo.get_analyzed_entries(db, current_user.id)
+    all_entries_data = _entries_to_dicts(all_entries)
+    
+    entry_data = {
+        "dominant_topic": entry.dominant_topic,
+        "sentiment_label": entry.sentiment_label
+    }
+    
+    explanation = insights_service.get_entry_explanation(entry_data, all_entries_data)
+    
+    return {
+        "entry_id": entry.id,
+        "emotion": entry.sentiment_label,
+        "dominant_topic": entry.dominant_topic,
+        "explanation": explanation
+    }

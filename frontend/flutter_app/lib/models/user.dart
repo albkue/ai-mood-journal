@@ -1,3 +1,4 @@
+/// Mirrors backend: schemas.User
 class User {
   final int id;
   final String email;
@@ -13,10 +14,10 @@ class User {
 
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
-      id: json['id'],
-      email: json['email'],
-      username: json['username'],
-      createdAt: DateTime.parse(json['created_at']),
+      id: json['id'] as int,
+      email: json['email'] as String,
+      username: json['username'] as String,
+      createdAt: DateTime.parse(json['created_at'] as String),
     );
   }
 }
