@@ -38,9 +38,12 @@ class FakeAnalyzer:
 
     def __init__(self):
         self.calls = 0
+        self.fail = False  # set True to simulate an ML failure
 
     def analyze(self, text: str) -> dict:
         self.calls += 1
+        if self.fail:
+            raise RuntimeError("simulated ML failure")
         sad = "sad" in text.lower()
         emotion = "sadness" if sad else "joy"
         return {
