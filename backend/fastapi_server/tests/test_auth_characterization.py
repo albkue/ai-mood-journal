@@ -5,7 +5,7 @@ response shapes) so the Phase 2-4 refactors can prove they changed nothing by ac
 Tests named `*_known_gap` document behaviour we intend to change. When a planned change
 lands, update that test in the same PR and say so in the PR description.
 """
-from conftest import PASSWORD, _reset_rate_limits
+from conftest import PASSWORD, _reset_rate_limits, assert_error
 
 API = "/api/v1/auth"
 
@@ -32,24 +32,24 @@ def test_register_returns_user_without_password(client):
     assert body["email"] == "alice@example.com"
 
 
-def test_register_duplicate_email_is_400(client):
+def test_register_duplicate_email_is_409(client):
+    # Phase 2.2: 400 -> 409 (documented in spec 5.1; Flutter only checks for 200)
     _register(client, "alice")
     r = _register(client, "alice2", email="alice@example.com")
-    assert r.status_code == 400
-    assert r.json() == {"detail": "Email already registered"}
+    assert_error(r, 409, "email_taken", "Email already registered")
 
 
-def test_register_duplicate_username_is_400(client):
+def test_register_duplicate_username_is_409(client):
     _register(client, "alice")
     r = _register(client, "alice", email="other@example.com")
-    assert r.status_code == 400
-    assert r.json() == {"detail": "Username already taken"}
+    assert_error(r, 409, "username_taken", "Username already taken")
 
 
-def test_register_invalid_email_is_422_with_list_detail(client):
-    r = _register(client, email="not-an-email")
-    assert r.status_code == 422
-    assert isinstance(r.json()["detail"], list)  # FastAPI default; Phase 2 envelope makes it a string
+def test_register_invalid_email_is_422_with_field_errors(client):
+    r = _register(client, email="not-an-email", password="secret-password-value")
+    assert_error(r, 422, "validation_error", "Request validation failed")
+    assert [e["field"] for e in r.json()["errors"]] == ["email"]
+    assert "secret-password-value" not in r.text  # submitted values are never echoed
 
 
 def test_register_missing_field_is_422(client):
@@ -81,14 +81,12 @@ def test_login_returns_token_pair(client):
 def test_login_wrong_password_is_401(client):
     _register(client)
     r = _login(client, password="wrong-password")
-    assert r.status_code == 401
-    assert r.json() == {"detail": "Incorrect username or password"}
+    assert_error(r, 401, "invalid_credentials", "Incorrect username or password")
 
 
 def test_login_unknown_user_is_401_same_message(client):
     r = _login(client, username="nobody")
-    assert r.status_code == 401
-    assert r.json() == {"detail": "Incorrect username or password"}
+    assert_error(r, 401, "invalid_credentials", "Incorrect username or password")
 
 
 def test_login_rate_limit_is_5_per_minute(client):
@@ -96,7 +94,7 @@ def test_login_rate_limit_is_5_per_minute(client):
     _reset_rate_limits()
     codes = [_login(client, password="wrong-password").status_code for _ in range(6)]
     assert codes == [401] * 5 + [429]
-    assert _login(client).json() == {"detail": "Too many requests. Please try again later."}
+    assert_error(_login(client), 429, "rate_limited", "Too many requests. Please try again later.")
 
 
 def test_rate_limit_counts_all_paths_per_ip_known_gap(client, make_user):
@@ -124,14 +122,12 @@ def test_refresh_with_access_token_is_401(client):
     _register(client)
     tokens = _login(client).json()
     r = client.post(f"{API}/refresh", json={"refresh_token": tokens["access_token"]})
-    assert r.status_code == 401
-    assert r.json() == {"detail": "Invalid refresh token"}
+    assert_error(r, 401, "invalid_token", "Invalid refresh token")
 
 
 def test_refresh_with_garbage_is_401(client):
     r = client.post(f"{API}/refresh", json={"refresh_token": "garbage"})
-    assert r.status_code == 401
-    assert r.json() == {"detail": "Invalid refresh token"}
+    assert_error(r, 401, "invalid_token", "Invalid refresh token")
 
 
 def test_refresh_token_still_valid_after_rotation_known_gap(client):
@@ -147,14 +143,13 @@ def test_refresh_token_still_valid_after_rotation_known_gap(client):
 def test_missing_bearer_token_is_403(client):
     # HTTPBearer returns 403 (not 401) when the header is absent, on FastAPI 0.104.
     r = client.get(f"{API}/export-data")
-    assert r.status_code == 403
-    assert r.json() == {"detail": "Not authenticated"}
+    assert_error(r, 403, "forbidden", "Not authenticated")
 
 
 def test_invalid_bearer_token_is_401(client):
     r = client.get(f"{API}/export-data", headers={"Authorization": "Bearer garbage"})
-    assert r.status_code == 401
-    assert r.json() == {"detail": "Could not validate credentials"}
+    assert_error(r, 401, "unauthorized", "Could not validate credentials")
+    assert r.headers["www-authenticate"] == "Bearer"
 
 
 def test_refresh_token_accepted_as_access_token_known_gap(client):
@@ -202,15 +197,13 @@ def _delete(client, headers, password=PASSWORD, confirm="DELETE"):
 def test_delete_account_wrong_password_is_401(client, make_user):
     _, headers = make_user()
     r = _delete(client, headers, password="wrong-password")
-    assert r.status_code == 401
-    assert r.json() == {"detail": "Incorrect password"}
+    assert_error(r, 401, "invalid_credentials", "Incorrect password")
 
 
 def test_delete_account_wrong_confirm_is_400(client, make_user):
     _, headers = make_user()
     r = _delete(client, headers, confirm="delete")
-    assert r.status_code == 400
-    assert r.json() == {"detail": 'Type "DELETE" to confirm account deletion'}
+    assert_error(r, 400, "bad_request", 'Type "DELETE" to confirm account deletion')
 
 
 def test_delete_account_removes_user_and_entries(client, make_user):

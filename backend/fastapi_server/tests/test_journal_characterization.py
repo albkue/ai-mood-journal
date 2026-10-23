@@ -9,6 +9,8 @@ GET /ml/insights, GET /ml/daily-insights (all expect 200).
 import csv
 import io
 
+from conftest import assert_error
+
 J = "/api/v1/journal"
 ML = "/api/v1/ml"
 
@@ -40,8 +42,7 @@ def test_create_returns_200_pending_entry(client, make_user):
 def test_create_empty_content_is_400(client, make_user):
     _, h = make_user()
     r = client.post(f"{J}/entries", json={"content": ""}, headers=h)
-    assert r.status_code == 400
-    assert r.json() == {"detail": "Content cannot be empty"}
+    assert_error(r, 400, "bad_request", "Content cannot be empty")
 
 
 def test_create_html_only_content_is_400_after_sanitizing(client, make_user):
@@ -89,8 +90,7 @@ def test_list_skip_and_limit(client, make_user):
 def test_get_missing_entry_is_404(client, make_user):
     _, h = make_user()
     r = client.get(f"{J}/entries/999", headers=h)
-    assert r.status_code == 404
-    assert r.json() == {"detail": "Entry not found"}
+    assert_error(r, 404, "entry_not_found", "Entry not found")
 
 
 def test_entries_are_isolated_between_users(client, make_user):
@@ -116,8 +116,7 @@ def test_update_requires_title_or_content(client, make_user):
     _, h = make_user()
     eid = _create(client, h)["id"]
     r = client.put(f"{J}/entries/{eid}", json={}, headers=h)
-    assert r.status_code == 400
-    assert r.json() == {"detail": "Content or title is required"}
+    assert_error(r, 400, "bad_request", "Content or title is required")
 
 
 def test_update_title_only_keeps_analysis(client, make_user, fake_analyzer):
@@ -176,8 +175,7 @@ def test_retry_analysis_requires_failed_state(client, make_user):
     _, h = make_user()
     eid = _create(client, h)["id"]
     r = client.post(f"{J}/entries/{eid}/retry-analysis", headers=h)
-    assert r.status_code == 400
-    assert r.json() == {"detail": "Entry is not in failed state"}
+    assert_error(r, 400, "analysis_not_failed", "Entry is not in failed state")
 
 
 def test_retry_analysis_reanalyzes_failed_entry(client, make_user, fake_analyzer):

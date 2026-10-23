@@ -1,11 +1,12 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from app import schemas, models
 from app.database import get_db
 from app.auth import get_current_active_user
+from app.core.errors import EntryNotFound
 from app.repositories import JournalRepository
 
 # Import ML services
@@ -86,7 +87,7 @@ def analyze_entry(
     """Manually trigger analysis for a specific entry"""
     entry = journal_repo.get_by_id_and_user(db, entry_id, current_user.id)
     if not entry:
-        raise HTTPException(status_code=404, detail="Entry not found")
+        raise EntryNotFound()
     
     result = insights_service.analyze_entry(entry.content)
     entry = journal_repo.update_analysis(
@@ -252,7 +253,7 @@ def get_entry_explanation(
     """Get explanation for WHY a specific entry got its emotion prediction."""
     entry = journal_repo.get_by_id_and_user(db, entry_id, current_user.id)
     if not entry:
-        raise HTTPException(status_code=404, detail="Entry not found")
+        raise EntryNotFound()
     
     # Get all user's entries for pattern context
     all_entries = journal_repo.get_analyzed_entries(db, current_user.id)

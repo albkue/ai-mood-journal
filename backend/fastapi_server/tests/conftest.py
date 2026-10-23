@@ -129,3 +129,12 @@ def make_user(client):
         return r.json(), {"Authorization": f"Bearer {tokens['access_token']}"}
 
     return _make
+
+
+def assert_error(r, status: int, code: str, detail: str):
+    """Every non-2xx response uses the envelope from app/core/errors.py."""
+    assert r.status_code == status, r.text
+    body = r.json()
+    assert set(body) == {"detail", "code", "request_id", "errors"}, body
+    assert (body["code"], body["detail"]) == (code, detail)
+    assert isinstance(body["errors"], list)

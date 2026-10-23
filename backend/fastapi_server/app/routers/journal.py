@@ -1,10 +1,11 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
+from fastapi import APIRouter, Depends, BackgroundTasks, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from app import schemas, models
 from app.database import get_db
 from app.auth import get_current_active_user
+from app.core.errors import AnalysisNotFailed, BadRequest, EntryNotFound
 from app.services import JournalService
 import io
 import csv
@@ -76,7 +77,7 @@ def create_entry(
     content = sanitize_content(entry.content)
     
     if not content:
-        raise HTTPException(status_code=400, detail="Content cannot be empty")
+        raise BadRequest("Content cannot be empty")
     
     new_entry = journal_service.create_entry(db, current_user, title, content)
     
@@ -104,10 +105,7 @@ def get_entry(
     current_user: models.User = Depends(get_current_active_user)
 ):
     """Get a specific journal entry."""
-    try:
-        return journal_service.get_entry(db, current_user, entry_id)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    return journal_service.get_entry(db, current_user, entry_id)
 
 
 @router.put("/entries/{entry_id}", response_model=schemas.JournalEntry)
@@ -122,22 +120,19 @@ def update_entry(
     from app.utils.sanitization import sanitize_string, sanitize_content
     
     if entry_update.content is None and entry_update.title is None:
-        raise HTTPException(status_code=400, detail="Content or title is required")
+        raise BadRequest("Content or title is required")
     
     title = sanitize_string(entry_update.title, max_length=200) if entry_update.title else None
     content = sanitize_content(entry_update.content) if entry_update.content else None
     
-    try:
-        updated_entry = journal_service.update_entry(
-            db, current_user, entry_id,
-            content, title
-        )
-        # Re-trigger ML analysis if content changed
-        if content is not None:
-            background_tasks.add_task(run_ml_analysis, updated_entry.id, current_user.id)
-        return updated_entry
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    updated_entry = journal_service.update_entry(
+        db, current_user, entry_id,
+        content, title
+    )
+    # Re-trigger ML analysis if content changed
+    if content is not None:
+        background_tasks.add_task(run_ml_analysis, updated_entry.id, current_user.id)
+    return updated_entry
 
 
 @router.delete("/entries/{entry_id}")
@@ -147,11 +142,8 @@ def delete_entry(
     current_user: models.User = Depends(get_current_active_user)
 ):
     """Delete a journal entry."""
-    try:
-        journal_service.delete_entry(db, current_user, entry_id)
-        return {"message": "Entry deleted successfully"}
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    journal_service.delete_entry(db, current_user, entry_id)
+    return {"message": "Entry deleted successfully"}
 
 
 @router.get("/insights", response_model=schemas.MoodInsight)
@@ -175,9 +167,9 @@ def retry_analysis(
     journal_repo = JournalRepository()
     entry = journal_repo.get_by_id_and_user(db, entry_id, current_user.id)
     if not entry:
-        raise HTTPException(status_code=404, detail="Entry not found")
+        raise EntryNotFound()
     if entry.analysis_status != "failed":
-        raise HTTPException(status_code=400, detail="Entry is not in failed state")
+        raise AnalysisNotFailed()
     
     # Reset to pending and retry
     journal_repo.clear_analysis(db, entry)

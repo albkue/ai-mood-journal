@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -6,6 +6,7 @@ from datetime import datetime
 from app import schemas, models
 from app.database import get_db
 from app.auth import get_current_active_user
+from app.core.errors import BadRequest, InvalidCredentials
 from app.services import AuthService
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -24,12 +25,9 @@ def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
     # Sanitize inputs
     user.username = sanitize_string(user.username, max_length=50)
     if not validate_email(user.email):
-        raise HTTPException(status_code=400, detail="Invalid email format")
+        raise BadRequest("Invalid email format")
     
-    try:
-        return auth_service.register(db, user)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    return auth_service.register(db, user)
 
 
 @router.post("/login", response_model=schemas.Token)
@@ -37,13 +35,7 @@ async def login(
     login_data: LoginRequest,
     db: Session = Depends(get_db)
 ):
-    try:
-        return auth_service.authenticate(db, login_data.username, login_data.password)
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
-        )
+    return auth_service.authenticate(db, login_data.username, login_data.password)
 
 
 class RefreshRequest(BaseModel):
@@ -56,13 +48,7 @@ async def refresh_token(
     db: Session = Depends(get_db)
 ):
     """Get new access token using refresh token"""
-    try:
-        return auth_service.refresh_access_token(db, refresh_data.refresh_token)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        )
+    return auth_service.refresh_access_token(db, refresh_data.refresh_token)
 
 
 @router.get("/export-data")
@@ -132,17 +118,11 @@ def delete_account(
     
     # Verify password
     if not verify_password(request.password, current_user.hashed_password):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect password"
-        )
+        raise InvalidCredentials("Incorrect password")
     
     # Verify confirmation
     if request.confirm != "DELETE":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail='Type "DELETE" to confirm account deletion'
-        )
+        raise BadRequest('Type "DELETE" to confirm account deletion')
     
     # Delete all journal entries
     from app.models import JournalEntry

@@ -6,6 +6,7 @@ from app.auth import (
     create_access_token, create_refresh_token,
     verify_token_type, ACCESS_TOKEN_EXPIRE_MINUTES
 )
+from app.core.errors import EmailTaken, InvalidCredentials, InvalidToken, UsernameTaken
 from app.repositories import UserRepository
 
 
@@ -16,11 +17,11 @@ class AuthService:
     def register(self, db: Session, user_data: schemas.UserCreate) -> schemas.User:
         # Check if email exists
         if self.user_repo.get_by_email(db, user_data.email):
-            raise ValueError("Email already registered")
+            raise EmailTaken()
         
         # Check if username exists
         if self.user_repo.get_by_username(db, user_data.username):
-            raise ValueError("Username already taken")
+            raise UsernameTaken()
         
         # Create user
         hashed_password = get_password_hash(user_data.password)
@@ -35,7 +36,7 @@ class AuthService:
     def authenticate(self, db: Session, username: str, password: str) -> schemas.Token:
         user = self.user_repo.get_by_username(db, username)
         if not user or not verify_password(password, user.hashed_password):
-            raise ValueError("Incorrect username or password")
+            raise InvalidCredentials()
         
         # Create access token (short-lived)
         access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
@@ -56,12 +57,12 @@ class AuthService:
         """Get new access token using refresh token"""
         payload = verify_token_type(refresh_token, "refresh")
         if not payload:
-            raise ValueError("Invalid refresh token")
+            raise InvalidToken()
         
         username = payload.get("sub")
         user = self.user_repo.get_by_username(db, username)
         if not user:
-            raise ValueError("User not found")
+            raise InvalidToken("User not found")
         
         # Create new access token
         access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)

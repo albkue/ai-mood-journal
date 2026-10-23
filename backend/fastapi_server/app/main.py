@@ -2,9 +2,9 @@ import time
 from collections import defaultdict
 from fastapi import FastAPI, Request, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.config import get_settings
+from app.core.errors import error_response, register_error_handlers
 from app.routers import auth, journal, ml
 
 # Schema is managed by Alembic: `alembic upgrade head` (see docs/SETUP.md)
@@ -15,6 +15,8 @@ app = FastAPI(
     version="1.0.0",
     openapi_url="/api/v1/openapi.json"
 )
+
+register_error_handlers(app)
 
 # --- CORS Configuration (CORS_ORIGINS env, comma-separated) ---
 app.add_middleware(
@@ -55,10 +57,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         
         # Check rate limit
         if len(self.requests[client_ip]) >= max_req:
-            return JSONResponse(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                content={"detail": "Too many requests. Please try again later."}
-            )
+            return error_response(request, status.HTTP_429_TOO_MANY_REQUESTS, "rate_limited",
+                                  "Too many requests. Please try again later.")
         
         # Record this request
         self.requests[client_ip].append(now)
@@ -80,10 +80,8 @@ class InputSanitizationMiddleware(BaseHTTPMiddleware):
         # Check content length
         content_length = request.headers.get("content-length")
         if content_length and int(content_length) > self.MAX_BODY_SIZE:
-            return JSONResponse(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                content={"detail": "Request body too large"}
-            )
+            return error_response(request, status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "payload_too_large",
+                                  "Request body too large")
         
         response = await call_next(request)
         return response

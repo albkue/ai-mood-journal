@@ -2,6 +2,7 @@ from typing import List
 from sqlalchemy.orm import Session
 from app import schemas
 from app.models import User
+from app.core.errors import EntryNotFound
 from app.repositories import JournalRepository
 
 
@@ -19,13 +20,13 @@ class JournalService:
     def get_entry(self, db: Session, user: User, entry_id: int) -> schemas.JournalEntry:
         entry = self.journal_repo.get_by_id_and_user(db, entry_id, user.id)
         if not entry:
-            raise ValueError("Entry not found")
+            raise EntryNotFound()
         return entry
 
     def update_entry(self, db: Session, user: User, entry_id: int, content: str = None, title: str = None) -> schemas.JournalEntry:
         entry = self.journal_repo.get_by_id_and_user(db, entry_id, user.id)
         if not entry:
-            raise ValueError("Entry not found")
+            raise EntryNotFound()
         
         # Update fields
         if content is not None:
@@ -40,7 +41,7 @@ class JournalService:
     def delete_entry(self, db: Session, user: User, entry_id: int) -> bool:
         entry = self.journal_repo.get_by_id_and_user(db, entry_id, user.id)
         if not entry:
-            raise ValueError("Entry not found")
+            raise EntryNotFound()
         return self.journal_repo.delete(db, entry_id)
 
     def get_insights(self, db: Session, user: User) -> schemas.MoodInsight:
