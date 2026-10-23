@@ -13,9 +13,9 @@
 |---|---|---|
 | 0.1 | Review + land WIP on `4-add-bert-and-lda` | done (local only, per user: not pushed) |
 | 0.2 | Remove cross-user insights cache + regression test | done (branch phase0/remove-insights-cache) |
-| 0.3 | pydantic-settings for JWT/DB/CORS; fail prod startup on weak secret | todo |
-| 0.4 | External LLM topics opt-in (`ALLOW_EXTERNAL_LLM`), default gensim | todo |
-| 0.5 | Rotate JWT secret + document forced re-login (**needs user approval**) | todo |
+| 0.3 | pydantic-settings for JWT/DB/CORS; fail prod startup on weak secret | done (branch phase0/settings) |
+| 0.4 | External LLM topics opt-in (`ALLOW_EXTERNAL_LLM`), default gensim | done (branch phase0/llm-opt-in) |
+| 0.5 | Rotate JWT secret + document forced re-login (**needs user approval**) | runbook done (docs/SECRET_ROTATION.md); rotation awaiting user |
 
 ## Phase gates (all required before next phase)
 CI green, characterization tests green, staging deploy, smoke test, user sign-off.

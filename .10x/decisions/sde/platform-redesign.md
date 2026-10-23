@@ -12,3 +12,18 @@
 - Side fix: old invalidate_cache(None) called a non-existent SimpleCache.clear().
 - Test: ml/tests/test_insights_isolation.py fails on the old code, passes on the new. ML suite 8 passed.
 - Also resolves the automated security-review finding on the new /ml/topic-patterns endpoint (same root cause).
+
+## 0.3 Settings (branch phase0/settings, commits 8ef40d2, 1ea4a5d)
+- app/core/config.py: Settings for ENV, SECRET_KEY, JWT expiry, DB_*, CORS_ORIGINS. auth.py keeps its module constants but sources them from Settings (minimal diff). database.py and main.py CORS read Settings.
+- ENV=prod + default/short secret -> startup ValidationError; hide_input_in_errors=True so the error never echoes DB password or secret.
+- Deviation: load_dotenv() kept in config.py (ponytail note) because in-process ML reads EMOTION_PREDICTOR_TYPE/TOPIC_MODELER_TYPE from os.environ; removing it silently switched BERT -> keyword. Remove in Phase 4.
+- Tests: backend/fastapi_server/tests/test_config.py, 7 passed.
+- Risk to verify in Docker: pinned pydantic 2.5 / pydantic-settings 2.1 (tested locally on 2.12 / 2.15).
+
+## 0.4 LLM opt-in (branch phase0/llm-opt-in, commit 12ac5e5)
+- get_topic_modeler: `llm` only when ALLOW_EXTERNAL_LLM=true, else warning + gensim. ml/.env.example defaults to gensim. Removed raw LLM response print.
+- Tests: ml/tests/test_llm_opt_in.py; ML suite 12 passed.
+- Note: local ml/.env sets TOPIC_MODELER_TYPE=llm; now ignored unless opted in.
+
+## 0.5 Secret rotation
+- docs/SECRET_ROTATION.md written. Rotation itself not performed: needs user approval and Coolify access.
