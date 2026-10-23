@@ -1,7 +1,7 @@
 # Status
 
 **Feature:** platform-redesign
-**Phase:** Phase 0 signed off (2026-10-23) -> Phase 1 (Safety net) in progress
+**Phase:** Phase 0 signed off (2026-10-23) -> Phase 1 (Safety net) tasks done; gate pending (CI run needs push)
 **Updated:** 2026-10-23
 
 ## Artifacts
@@ -22,7 +22,7 @@
 |---|---|---|
 | 1.1 | Test harness + CI (+ bcrypt pin) | done locally (branch phase1/test-harness); CI unverified: branch not pushed |
 | 1.2 | Characterization tests - auth | done (branch phase1/characterize-auth), 24 tests |
-| 1.3 | Characterization tests - journal + ml/insights | todo |
+| 1.3 | Characterization tests - journal + ml/insights | done (branch phase1/characterize-journal), 34 tests; suite 68 passed x3 |
 
 ## Phase gates (all required before next phase)
 CI green, characterization tests green, staging deploy, smoke test, user sign-off.

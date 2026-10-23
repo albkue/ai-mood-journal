@@ -44,3 +44,8 @@
   - refresh token accepted as access token: get_current_user ignores `type` claim (new finding, small security fix, Phase 3 or earlier)
   - rate limiter: per-IP list shared across all paths, compared with current path's limit -> any 3 requests block /register, any 5 block /login; behind Traefik all users share an IP (new finding; likely live outage once deployed; Phase 6 or pull forward)
 - Missing bearer header -> 403 "Not authenticated" (HTTPBearer on FastAPI 0.104), not 401.
+
+## 1.3 Journal + ML characterization (branch phase1/characterize-journal)
+- tests/test_journal_characterization.py: 34 tests; full suite 68 passed, 3 consecutive runs.
+- Flutter depends on: GET /journal/entries, POST /journal/entries (200|201), GET /ml/insights, GET /ml/daily-insights, POST /auth/register, POST /auth/login - all 200. DELETE 200->204 is safe for Flutter.
+- Known gaps pinned: stale mood_category/distributions after failed re-analysis; /journal/insights trend from unordered rows (nondeterministic, so only the value set is asserted); no list limit cap; export field names differ; /journal/insights vs /ml/insights trend disagree on the same data ("Stable" vs "declining").
