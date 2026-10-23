@@ -99,9 +99,6 @@ def analyze_entry(
         topics_distribution=result.get('topics_distribution')
     )
     
-    # Invalidate cache
-    insights_service.invalidate_cache(current_user.id)
-    
     return {
         "entry_id": entry.id,
         "emotion": result['emotion'],
@@ -143,9 +140,6 @@ def analyze_all_entries(
         except Exception:
             journal_repo.mark_analysis_failed(db, entry)
             failed_count += 1
-    
-    # Invalidate cache
-    insights_service.invalidate_cache(current_user.id)
     
     return {
         "message": f"Analyzed {analyzed_count} entries, {failed_count} failed",

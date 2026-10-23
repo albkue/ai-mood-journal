@@ -8,46 +8,17 @@ Responsible for:
 - Emotion & topic distributions
 - Volatility and statistics
 
-Reads from DB (pre-computed per-entry data) and caches results.
+Reads from DB (pre-computed per-entry data). Stateless: no caching, so results
+can never leak between users.
 """
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 from datetime import datetime, timedelta
 from collections import defaultdict
 import statistics
-import time
-
-
-class SimpleCache:
-    """Simple in-memory cache with TTL."""
-    
-    def __init__(self):
-        self._cache: Dict[str, tuple] = {}  # key -> (value, expire_time)
-    
-    def get(self, key: str) -> Optional[Any]:
-        if key in self._cache:
-            value, expire_time = self._cache[key]
-            if time.time() < expire_time:
-                return value
-            del self._cache[key]
-        return None
-    
-    def set(self, key: str, value: Any, ttl_seconds: int = 300):
-        self._cache[key] = (value, time.time() + ttl_seconds)
-    
-    def invalidate(self, prefix: str = ""):
-        if prefix:
-            keys_to_delete = [k for k in self._cache if k.startswith(prefix)]
-            for k in keys_to_delete:
-                del self._cache[k]
-        else:
-            self._cache.clear()
 
 
 class InsightsAggregator:
     """Computes aggregated insights from analyzed journal entries."""
-    
-    def __init__(self):
-        self.cache = SimpleCache()
     
     def get_trends(self, entries: List[Dict[str, Any]], days: int = 30) -> Dict[str, Any]:
         """
@@ -69,12 +40,6 @@ class InsightsAggregator:
                 "period_days": int
             }
         """
-        # Check cache
-        cache_key = f"trends_{days}_{len(entries)}"
-        cached = self.cache.get(cache_key)
-        if cached:
-            return cached
-        
         # Filter to period
         cutoff = datetime.utcnow() - timedelta(days=days)
         scored_entries = [
@@ -94,7 +59,6 @@ class InsightsAggregator:
                 "topics_distribution": {},
                 "period_days": days
             }
-            self.cache.set(cache_key, result, ttl=900)  # 15 min
             return result
         
         mood_scores = [e['mood_score'] for e in scored_entries]
@@ -131,7 +95,6 @@ class InsightsAggregator:
             "period_days": days
         }
         
-        self.cache.set(cache_key, result, ttl=900)  # 15 min
         return result
     
     def get_daily_breakdown(self, entries: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -153,14 +116,8 @@ class InsightsAggregator:
                 "total_entries": int
             }
         """
-        cache_key = f"daily_{len(entries)}"
-        cached = self.cache.get(cache_key)
-        if cached:
-            return cached
-        
         if not entries:
             result = {"daily_insights": [], "total_days": 0, "total_entries": 0}
-            self.cache.set(cache_key, result, ttl=300)  # 5 min
             return result
         
         # Group by date
@@ -202,7 +159,6 @@ class InsightsAggregator:
             "total_entries": len(entries)
         }
         
-        self.cache.set(cache_key, result, ttl=300)  # 5 min
         return result
     
     def get_streaks(self, entries: List[Dict[str, Any]], good_threshold: float = 0.5) -> Dict[str, Any]:
@@ -221,11 +177,6 @@ class InsightsAggregator:
                 "good_day_percentage": float
             }
         """
-        cache_key = f"streaks_{len(entries)}_{good_threshold}"
-        cached = self.cache.get(cache_key)
-        if cached:
-            return cached
-        
         if not entries:
             result = {
                 "current_streak": 0,
@@ -234,7 +185,6 @@ class InsightsAggregator:
                 "total_days": 0,
                 "good_day_percentage": 0.0
             }
-            self.cache.set(cache_key, result, ttl=600)  # 10 min
             return result
         
         # Group by date and calculate daily averages
@@ -258,7 +208,6 @@ class InsightsAggregator:
                 "total_days": 0,
                 "good_day_percentage": 0.0
             }
-            self.cache.set(cache_key, result, ttl=600)
             return result
         
         # Calculate streaks
@@ -292,7 +241,6 @@ class InsightsAggregator:
             "good_day_percentage": round(good_days / total_days * 100, 1) if total_days > 0 else 0.0
         }
         
-        self.cache.set(cache_key, result, ttl=600)  # 10 min
         return result
     
     def get_time_of_day_effects(self, entries: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -307,11 +255,6 @@ class InsightsAggregator:
                 "night": {"avg_mood": float, "count": int, "dominant_emotion": str}
             }
         """
-        cache_key = f"timeofday_{len(entries)}"
-        cached = self.cache.get(cache_key)
-        if cached:
-            return cached
-        
         periods = {
             "morning": [],      # 6-12
             "afternoon": [],    # 12-17
@@ -367,7 +310,6 @@ class InsightsAggregator:
                 "dominant_emotion": dominant
             }
         
-        self.cache.set(cache_key, result, ttl=1800)  # 30 min
         return result
     
     def get_weekly_patterns(self, entries: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -386,11 +328,6 @@ class InsightsAggregator:
                 "worst_day_of_week": str
             }
         """
-        cache_key = f"weekly_{len(entries)}"
-        cached = self.cache.get(cache_key)
-        if cached:
-            return cached
-        
         day_names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         day_scores = defaultdict(list)
         
@@ -438,7 +375,6 @@ class InsightsAggregator:
             "worst_day_of_week": worst_day
         }
         
-        self.cache.set(cache_key, result, ttl=1800)  # 30 min
         return result
     
     def get_topic_emotion_patterns(self, entries: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -468,14 +404,8 @@ class InsightsAggregator:
                 "total_entries_analyzed": 45
             }
         """
-        cache_key = f"topic_patterns_{len(entries)}"
-        cached = self.cache.get(cache_key)
-        if cached:
-            return cached
-        
         if not entries:
             result = {"patterns": [], "strongest_pattern": None, "total_entries_analyzed": 0}
-            self.cache.set(cache_key, result, ttl=600)
             return result
         
         # Group entries by dominant topic
@@ -546,7 +476,6 @@ class InsightsAggregator:
             "total_entries_analyzed": len(entries)
         }
         
-        self.cache.set(cache_key, result, ttl=600)
         return result
     
     def get_entry_explanation(self, entry: Dict[str, Any], all_entries: List[Dict[str, Any]]) -> str:
@@ -625,13 +554,6 @@ class InsightsAggregator:
                 return parts[2].replace('_', ' ')
             return topic
         return topic.replace('_', ' ').title()
-    
-    def invalidate_cache(self, user_id: int = None):
-        """Invalidate cache when new entries are added."""
-        if user_id:
-            self.cache.invalidate(prefix=str(user_id))
-        else:
-            self.cache.clear()
     
     # --- Helper methods ---
     

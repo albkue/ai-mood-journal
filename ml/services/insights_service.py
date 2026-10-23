@@ -57,12 +57,6 @@ class InsightsService:
     def get_entry_explanation(self, entry: Dict[str, Any], all_entries: List[Dict[str, Any]]) -> str:
         """Generate explanation for why an entry got its emotion prediction."""
         return self.insights_aggregator.get_entry_explanation(entry, all_entries)
-    
-    # --- Cache management ---
-    
-    def invalidate_cache(self, user_id: int = None):
-        """Invalidate cached insights."""
-        self.insights_aggregator.invalidate_cache(user_id)
 
 
 # Singleton instance

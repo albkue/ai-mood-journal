@@ -30,7 +30,6 @@ def run_ml_analysis(entry_id: int, user_id: int):
             sys.path.insert(0, _p)
             break
     from services.entry_analyzer import get_entry_analyzer
-    from services.insights_service import get_insights_service
     
     db = SessionLocal()
     try:
@@ -51,10 +50,6 @@ def run_ml_analysis(entry_id: int, user_id: int):
             emotion_distribution=result.get('emotion_distribution'),
             topics_distribution=result.get('topics_distribution')
         )
-        
-        # Invalidate insights cache for this user
-        insights = get_insights_service()
-        insights.invalidate_cache(user_id)
         
     except Exception as e:
         # Mark as failed so we can retry later
