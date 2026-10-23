@@ -273,3 +273,19 @@ kill -9 <PID>
 | `SECRET_KEY` | JWT secret key | Yes |
 | `ALGORITHM` | JWT algorithm (default: HS256) | No |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Token expiry (default: 30) | No |
+
+## Running tests
+
+Backend tests run against a throwaway Postgres; ML is replaced by a fake analyzer.
+
+```bash
+docker compose --profile test up -d db-test        # Postgres on localhost:5434 (tmpfs)
+cd backend/fastapi_server
+python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt   # bin/pip on Linux/macOS
+.venv/Scripts/python -m pytest -q
+
+cd ../../ml
+EMOTION_PREDICTOR_TYPE=keyword TOPIC_MODELER_TYPE=gensim python -m pytest tests -q
+```
+
+CI (`.github/workflows/ci.yml`) runs both suites on every pull request and push to `main`.

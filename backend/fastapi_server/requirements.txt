@@ -8,11 +8,8 @@ alembic==1.12.1
 psycopg2-binary==2.9.9
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
+# passlib 1.7.4 cannot hash with bcrypt >= 4.1 (bcrypt 5 raises on its self-test)
+bcrypt==4.0.1
 python-multipart==0.0.6
-httpx==0.25.2
-pytest==7.4.3
-pytest-asyncio==0.21.1
 python-dotenv==1.0.0
-transformers>=4.35.0
-torch>=2.1.0
 requests>=2.31.0
