@@ -1,7 +1,7 @@
 # Status
 
 **Feature:** platform-redesign
-**Phase:** Planning Complete -> Implementation: Phase 0 (Stabilize)
+**Phase:** Phase 0 signed off (2026-10-23) -> Phase 1 (Safety net) in progress
 **Updated:** 2026-10-23
 
 ## Artifacts
@@ -15,7 +15,14 @@
 | 0.2 | Remove cross-user insights cache + regression test | done (branch phase0/remove-insights-cache) |
 | 0.3 | pydantic-settings for JWT/DB/CORS; fail prod startup on weak secret | done (branch phase0/settings) |
 | 0.4 | External LLM topics opt-in (`ALLOW_EXTERNAL_LLM`), default gensim | done (branch phase0/llm-opt-in) |
-| 0.5 | Rotate JWT secret + document forced re-login (**needs user approval**) | runbook done (docs/SECRET_ROTATION.md); rotation awaiting user |
+| 0.5 | Rotate JWT secret + document forced re-login (**needs user approval**) | runbook done; rotation still awaiting user (carried open past Phase 0 sign-off) |
+
+## Phase 1 - Safety net
+| # | Task | Status |
+|---|---|---|
+| 1.1 | Test harness + CI (+ bcrypt pin) | done locally (branch phase1/test-harness); CI unverified: branch not pushed |
+| 1.2 | Characterization tests - auth | todo |
+| 1.3 | Characterization tests - journal + ml/insights | todo |
 
 ## Phase gates (all required before next phase)
 CI green, characterization tests green, staging deploy, smoke test, user sign-off.
@@ -26,3 +33,4 @@ CI green, characterization tests green, staging deploy, smoke test, user sign-of
 ## Blockers
 - Phase 0 gate (user decision 2026-10-23): local tests green + user review. Full gate from Phase 1.
 - Branches stay local (user decision); Phase 0 tasks are stacked branches.
+- Phase 1 gate needs CI green, but branches are local only: CI cannot run until something is pushed. Ask user before the gate.

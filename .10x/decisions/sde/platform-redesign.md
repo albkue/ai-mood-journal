@@ -27,3 +27,11 @@
 
 ## 0.5 Secret rotation
 - docs/SECRET_ROTATION.md written. Rotation itself not performed: needs user approval and Coolify access.
+
+## 1.1 Test harness + CI (branch phase1/test-harness, commit 1a682b8)
+- backend/fastapi_server/tests/conftest.py: env set before app import; real Postgres (compose `db-test` profile test, port 5434, tmpfs; CI postgres service on 5432); TRUNCATE after each test; rate-limiter reset by walking app.middleware_stack; FakeAnalyzer patched into services.entry_analyzer._analyzer and ml_router.insights_service.entry_analyzer; make_user fixture.
+- tests/test_smoke.py (3) + test_config.py (7): 10 passed on the pinned versions (fastapi 0.104.1, pydantic 2.5.0, pydantic-settings 2.1.0, starlette 0.27) in backend/fastapi_server/.venv. That also settles the 0.3 risk about pinned versions.
+- Bug found + fixed: unpinned bcrypt resolved to 5.0, and passlib 1.7.4 fails to hash with it, so register/login were broken on any fresh install/Docker build. Pinned bcrypt==4.0.1.
+- requirements split: requirements.txt (runtime), requirements-ml.txt (torch/transformers; Dockerfile installs both), requirements-dev.txt (pytest, httpx). pytest/httpx no longer ship in the runtime image.
+- .github/workflows/ci.yml: backend + ml jobs. Not yet run on GitHub (branch not pushed).
+- Tech debt: ml/tests are print scripts that `return bool` and pass vacuously (e.g. LDA test passes without model). Convert to asserts in Phase 3/4 when the ML service moves. No Flutter CI yet (default widget_test is stale) -> Phase 7.
