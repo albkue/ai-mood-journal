@@ -11,7 +11,7 @@
 ## Phase 0 - Stabilize
 | # | Task | Status |
 |---|---|---|
-| 0.1 | Review + land WIP on `4-add-bert-and-lda` | in progress |
+| 0.1 | Review + land WIP on `4-add-bert-and-lda` | committed 9aece4d; push + PR to main awaiting user |
 | 0.2 | Remove cross-user insights cache + regression test | todo |
 | 0.3 | pydantic-settings for JWT/DB/CORS; fail prod startup on weak secret | todo |
 | 0.4 | External LLM topics opt-in (`ALLOW_EXTERNAL_LLM`), default gensim | todo |
