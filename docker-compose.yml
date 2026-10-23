@@ -28,6 +28,7 @@ services:
       DB_PORT: 5432
       DB_NAME: mood_journal
       SECRET_KEY: your-secret-key-change-this-in-production
+      ENV: dev
     ports:
       - "8000:8000"
     depends_on:

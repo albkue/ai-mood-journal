@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
+from app.core.config import get_settings
 from app.database import engine, Base
 from app.routers import auth, journal, ml
 
@@ -17,19 +18,10 @@ app = FastAPI(
     openapi_url="/api/v1/openapi.json"
 )
 
-# --- CORS Configuration ---
-ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    "http://localhost:8080",
-    "http://127.0.0.1:3000",
-    "http://127.0.0.1:8080",
-    "http://10.0.2.2:8000",
-    # Add production URL here when deployed
-]
-
+# --- CORS Configuration (CORS_ORIGINS env, comma-separated) ---
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
+    allow_origins=get_settings().cors_origins_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
