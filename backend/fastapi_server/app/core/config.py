@@ -3,6 +3,12 @@ from typing import List, Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from dotenv import load_dotenv
+
+# ponytail: the in-process ML code reads EMOTION_PREDICTOR_TYPE / TOPIC_MODELER_TYPE /
+# ALLOW_EXTERNAL_LLM from os.environ, so .env must still be exported. Remove once the
+# ML service owns its own config (Phase 4).
+load_dotenv()
 
 # Placeholder secrets that have shipped in this repo; never valid in production.
 KNOWN_DEFAULT_SECRETS = {
