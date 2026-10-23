@@ -21,12 +21,16 @@ os.environ["EMOTION_PREDICTOR_TYPE"] = "keyword"
 os.environ["TOPIC_MODELER_TYPE"] = "gensim"
 os.environ["ALLOW_EXTERNAL_LLM"] = "false"
 
+import pathlib
+
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app.database import engine
-from app.main import app  # also runs Base.metadata.create_all
+from app.main import app
 from app.routers import ml as ml_router
 import services.entry_analyzer as entry_analyzer_module
 
@@ -70,8 +74,20 @@ def _reset_rate_limits():
         layer = getattr(layer, "app", None)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def migrated_db():
+    """Rebuild the test schema from Alembic migrations, so CI proves they work on an empty DB."""
+    assert os.environ["DB_NAME"].endswith("_test"), "refusing to reset a non-test database"
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    root = pathlib.Path(__file__).resolve().parents[1]
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "migrations"))
+    command.upgrade(cfg, "head")
+
+
 @pytest.fixture(scope="session")
-def client():
+def client(migrated_db):
     with TestClient(app) as c:
         yield c
 

@@ -289,3 +289,22 @@ EMOTION_PREDICTOR_TYPE=keyword TOPIC_MODELER_TYPE=gensim python -m pytest tests 
 ```
 
 CI (`.github/workflows/ci.yml`) runs both suites on every pull request and push to `main`.
+
+## Database migrations (Alembic)
+
+The schema is managed by Alembic (`backend/fastapi_server/migrations`). The app no longer
+creates tables on startup. `docker compose up` runs `alembic upgrade head` before starting the API.
+
+| Situation | Command (from `backend/fastapi_server`) |
+|---|---|
+| New, empty database | `alembic upgrade head` |
+| **Existing database created before Alembic** (tables exist, no `alembic_version`) | `alembic stamp 0001_baseline` **once**, then `alembic upgrade head` |
+| After pulling new migrations | `alembic upgrade head` |
+| Create a migration after changing `app/models.py` | `alembic revision --autogenerate -m "describe change"`, then review the file |
+
+If `upgrade` fails with `relation "users" already exists`, the database predates Alembic:
+stamp it as shown above. `0001_baseline` matches the old `create_all` schema exactly (verified
+with `pg_dump --schema-only`).
+
+Production: stamping and every migration need explicit approval; destructive migrations
+ship with a tested `downgrade()`.

@@ -5,11 +5,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.config import get_settings
-from app.database import engine, Base
 from app.routers import auth, journal, ml
 
-# Create database tables
-Base.metadata.create_all(bind=engine)
+# Schema is managed by Alembic: `alembic upgrade head` (see docs/SETUP.md)
 
 app = FastAPI(
     title="AI Mood Journal API",
