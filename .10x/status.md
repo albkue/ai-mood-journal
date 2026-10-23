@@ -1,7 +1,7 @@
 # Status
 
 **Feature:** platform-redesign
-**Phase:** Phase 0 signed off (2026-10-23) -> Phase 1 (Safety net) tasks done; gate pending (CI run needs push)
+**Phase:** Phase 0 signed off (2026-10-23) -> Phase 1 done; gate WAIVED by user 2026-10-23 (CI not yet run on GitHub) -> Phase 2 (Foundations) in progress
 **Updated:** 2026-10-23
 
 ## Artifacts
@@ -24,6 +24,15 @@
 | 1.2 | Characterization tests - auth | done (branch phase1/characterize-auth), 24 tests |
 | 1.3 | Characterization tests - journal + ml/insights | done (branch phase1/characterize-journal), 34 tests; suite 68 passed x3 |
 
+## Phase 2 - Foundations
+| # | Task | Status |
+|---|---|---|
+| 2.0 | Config via pydantic-settings | done in 0.3 |
+| 2.1 | Alembic baseline, drop create_all | done (branch phase2/alembic-baseline) |
+| 2.2 | Error envelope + domain errors | todo |
+| 2.3 | Request-id middleware | todo |
+| 2.4 | JSON logging, remove print(), never log content | todo |
+
 ## Phase gates (all required before next phase)
 CI green, characterization tests green, staging deploy, smoke test, user sign-off.
 
@@ -34,3 +43,4 @@ CI green, characterization tests green, staging deploy, smoke test, user sign-of
 - Phase 0 gate (user decision 2026-10-23): local tests green + user review. Full gate from Phase 1.
 - Branches stay local (user decision); Phase 0 tasks are stacked branches.
 - Phase 1 gate needs CI green, but branches are local only: CI cannot run until something is pushed. Ask user before the gate.
+- DEPLOY BLOCKER: from 2.1 on, the app no longer creates tables. Before deploying to any existing DB: `alembic stamp 0001_baseline` (user approval). Fresh DBs need `alembic upgrade head` as a pre-deploy step (Phase 6).
