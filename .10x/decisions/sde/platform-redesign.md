@@ -58,3 +58,11 @@
 - create_all removed from app/main.py. Tests: session fixture drops/recreates public schema (only if DB_NAME ends with _test) and runs `alembic upgrade head`; 68 passed x2.
 - env.py: URL from Settings; fileConfig(disable_existing_loggers=False) so later app loggers survive.
 - Dev compose: `alembic upgrade head && uvicorn ...`. Existing dev volumes must `alembic stamp 0001_baseline` once (docs/SETUP.md).
+
+## 2.2 Error envelope (branch phase2/error-envelope)
+- app/core/errors.py: AppError subclasses + error_response() + register_error_handlers(). Generic HTTPException mapped to code by status (bad_request, unauthorized, forbidden, not_found, ...).
+- Contract changes (both in spec 5.1): register duplicates 400->409; 422 detail = "Request validation failed" + errors[{field, message}] (no input values).
+- Deviation from spec catalogue: retry-analysis on non-failed entry keeps status 400 (code analysis_not_failed) instead of 409, to avoid an unplanned status change.
+- HTTPBearer missing header stays 403 code "forbidden" (pinned; revisit with auth fixes).
+- Tests: assert_error helper in conftest; characterization tests updated only for envelope/409; new tests/test_errors.py (404, 405, 413, 500 hides internals). 72 passed.
+- Note for 2.4: uvicorn/ServerErrorMiddleware still prints tracebacks with exception messages; ensure logging config never includes request bodies.

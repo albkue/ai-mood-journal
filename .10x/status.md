@@ -29,7 +29,7 @@
 |---|---|---|
 | 2.0 | Config via pydantic-settings | done in 0.3 |
 | 2.1 | Alembic baseline, drop create_all | done (branch phase2/alembic-baseline) |
-| 2.2 | Error envelope + domain errors | todo |
+| 2.2 | Error envelope + domain errors | done (branch phase2/error-envelope); 72 tests |
 | 2.3 | Request-id middleware | todo |
 | 2.4 | JSON logging, remove print(), never log content | todo |
 
