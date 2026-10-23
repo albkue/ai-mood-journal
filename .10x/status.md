@@ -21,7 +21,7 @@
 | # | Task | Status |
 |---|---|---|
 | 1.1 | Test harness + CI (+ bcrypt pin) | done locally (branch phase1/test-harness); CI unverified: branch not pushed |
-| 1.2 | Characterization tests - auth | todo |
+| 1.2 | Characterization tests - auth | done (branch phase1/characterize-auth), 24 tests |
 | 1.3 | Characterization tests - journal + ml/insights | todo |
 
 ## Phase gates (all required before next phase)

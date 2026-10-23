@@ -35,3 +35,12 @@
 - requirements split: requirements.txt (runtime), requirements-ml.txt (torch/transformers; Dockerfile installs both), requirements-dev.txt (pytest, httpx). pytest/httpx no longer ship in the runtime image.
 - .github/workflows/ci.yml: backend + ml jobs. Not yet run on GitHub (branch not pushed).
 - Tech debt: ml/tests are print scripts that `return bool` and pass vacuously (e.g. LDA test passes without model). Convert to asserts in Phase 3/4 when the ML service moves. No Flutter CI yet (default widget_test is stale) -> Phase 7.
+
+## 1.2 Auth characterization (branch phase1/characterize-auth)
+- tests/test_auth_characterization.py: 24 tests; suite 34 passed, stable over 4 runs.
+- Known gaps pinned (update the test in the PR that fixes each):
+  - passwords of any length accepted (fix with DTO validation, Phase 3)
+  - old refresh token valid after rotation (jti table, Phase 5)
+  - refresh token accepted as access token: get_current_user ignores `type` claim (new finding, small security fix, Phase 3 or earlier)
+  - rate limiter: per-IP list shared across all paths, compared with current path's limit -> any 3 requests block /register, any 5 block /login; behind Traefik all users share an IP (new finding; likely live outage once deployed; Phase 6 or pull forward)
+- Missing bearer header -> 403 "Not authenticated" (HTTPBearer on FastAPI 0.104), not 401.

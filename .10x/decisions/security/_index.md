@@ -4,3 +4,5 @@
 - [DISCOVERED] HIGH journal text sent to external LLM by default (ml/.env.example).
 - [DISCOVERED] MEDIUM stateless refresh tokens; rate limiter keyed on proxy IP.
 - [DISCOVERED] LOW unbounded /ml/analyze text.
+- [FOUND 1.2] MEDIUM refresh token accepted as access token (get_current_user ignores token type).
+- [FOUND 1.2] HIGH (availability) rate limiter counts all paths per IP against the current path's limit; behind proxy, 3 requests site-wide block all registration.
