@@ -1,0 +1,228 @@
+"""
+Characterization tests for /api/v1/auth: they pin CURRENT behaviour (status codes and
+response shapes) so the Phase 2-4 refactors can prove they changed nothing by accident.
+
+Tests named `*_known_gap` document behaviour we intend to change. When a planned change
+lands, update that test in the same PR and say so in the PR description.
+"""
+from conftest import PASSWORD, _reset_rate_limits
+
+API = "/api/v1/auth"
+
+
+def _register(client, username="alice", email=None, password=PASSWORD):
+    return client.post(
+        f"{API}/register",
+        json={"email": email or f"{username}@example.com", "username": username, "password": password},
+    )
+
+
+def _login(client, username="alice", password=PASSWORD):
+    return client.post(f"{API}/login", json={"username": username, "password": password})
+
+
+# --- register ---------------------------------------------------------------
+
+def test_register_returns_user_without_password(client):
+    r = _register(client)
+    assert r.status_code == 200
+    body = r.json()
+    assert set(body) == {"id", "email", "username", "created_at"}
+    assert body["username"] == "alice"
+    assert body["email"] == "alice@example.com"
+
+
+def test_register_duplicate_email_is_400(client):
+    _register(client, "alice")
+    r = _register(client, "alice2", email="alice@example.com")
+    assert r.status_code == 400
+    assert r.json() == {"detail": "Email already registered"}
+
+
+def test_register_duplicate_username_is_400(client):
+    _register(client, "alice")
+    r = _register(client, "alice", email="other@example.com")
+    assert r.status_code == 400
+    assert r.json() == {"detail": "Username already taken"}
+
+
+def test_register_invalid_email_is_422_with_list_detail(client):
+    r = _register(client, email="not-an-email")
+    assert r.status_code == 422
+    assert isinstance(r.json()["detail"], list)  # FastAPI default; Phase 2 envelope makes it a string
+
+
+def test_register_missing_field_is_422(client):
+    r = client.post(f"{API}/register", json={"username": "x", "password": PASSWORD})
+    assert r.status_code == 422
+
+
+def test_register_strips_html_from_username(client):
+    r = _register(client, username="<b>bob</b>", email="bob@example.com")
+    assert r.status_code == 200
+    assert r.json()["username"] == "bob"
+
+
+def test_register_accepts_one_char_password_known_gap(client):
+    assert _register(client, password="a").status_code == 200
+
+
+# --- login ------------------------------------------------------------------
+
+def test_login_returns_token_pair(client):
+    _register(client)
+    r = _login(client)
+    assert r.status_code == 200
+    body = r.json()
+    assert set(body) == {"access_token", "refresh_token", "token_type"}
+    assert body["token_type"] == "bearer"
+
+
+def test_login_wrong_password_is_401(client):
+    _register(client)
+    r = _login(client, password="wrong-password")
+    assert r.status_code == 401
+    assert r.json() == {"detail": "Incorrect username or password"}
+
+
+def test_login_unknown_user_is_401_same_message(client):
+    r = _login(client, username="nobody")
+    assert r.status_code == 401
+    assert r.json() == {"detail": "Incorrect username or password"}
+
+
+def test_login_rate_limit_is_5_per_minute(client):
+    _register(client)
+    _reset_rate_limits()
+    codes = [_login(client, password="wrong-password").status_code for _ in range(6)]
+    assert codes == [401] * 5 + [429]
+    assert _login(client).json() == {"detail": "Too many requests. Please try again later."}
+
+
+def test_rate_limit_counts_all_paths_per_ip_known_gap(client, make_user):
+    # The limiter stores every request per IP and compares the TOTAL with the current
+    # path's limit, so any 3 requests block /register and any 5 block /login. Behind
+    # Coolify's proxy every user shares one IP. Fixed in Phase 6.
+    _, headers = make_user()
+    for _ in range(3):
+        client.get("/api/v1/journal/entries", headers=headers)
+    r = _register(client, "dave")
+    assert r.status_code == 429
+
+
+# --- refresh ----------------------------------------------------------------
+
+def test_refresh_returns_new_token_pair(client):
+    _register(client)
+    tokens = _login(client).json()
+    r = client.post(f"{API}/refresh", json={"refresh_token": tokens["refresh_token"]})
+    assert r.status_code == 200
+    assert set(r.json()) == {"access_token", "refresh_token", "token_type"}
+
+
+def test_refresh_with_access_token_is_401(client):
+    _register(client)
+    tokens = _login(client).json()
+    r = client.post(f"{API}/refresh", json={"refresh_token": tokens["access_token"]})
+    assert r.status_code == 401
+    assert r.json() == {"detail": "Invalid refresh token"}
+
+
+def test_refresh_with_garbage_is_401(client):
+    r = client.post(f"{API}/refresh", json={"refresh_token": "garbage"})
+    assert r.status_code == 401
+    assert r.json() == {"detail": "Invalid refresh token"}
+
+
+def test_refresh_token_still_valid_after_rotation_known_gap(client):
+    # Rotation issues a new refresh token but never revokes the old one (Phase 5: jti table).
+    _register(client)
+    old = _login(client).json()["refresh_token"]
+    client.post(f"{API}/refresh", json={"refresh_token": old})
+    assert client.post(f"{API}/refresh", json={"refresh_token": old}).status_code == 200
+
+
+# --- protected routes -------------------------------------------------------
+
+def test_missing_bearer_token_is_403(client):
+    # HTTPBearer returns 403 (not 401) when the header is absent, on FastAPI 0.104.
+    r = client.get(f"{API}/export-data")
+    assert r.status_code == 403
+    assert r.json() == {"detail": "Not authenticated"}
+
+
+def test_invalid_bearer_token_is_401(client):
+    r = client.get(f"{API}/export-data", headers={"Authorization": "Bearer garbage"})
+    assert r.status_code == 401
+    assert r.json() == {"detail": "Could not validate credentials"}
+
+
+def test_refresh_token_accepted_as_access_token_known_gap(client):
+    # get_current_user does not check the token "type" claim.
+    _register(client)
+    refresh = _login(client).json()["refresh_token"]
+    r = client.get(f"{API}/export-data", headers={"Authorization": f"Bearer {refresh}"})
+    assert r.status_code == 200
+
+
+# --- export-data ------------------------------------------------------------
+
+def test_export_data_shape(client, make_user):
+    user, headers = make_user()
+    client.post("/api/v1/journal/entries", json={"title": "t", "content": "a good day"}, headers=headers)
+
+    r = client.get(f"{API}/export-data", headers=headers)
+    assert r.status_code == 200
+    assert r.headers["content-disposition"] == "attachment; filename=mood_journal_export.json"
+    body = r.json()
+    assert set(body) == {"user", "journal_entries", "exported_at", "total_entries"}
+    assert body["user"]["id"] == user["id"]
+    assert body["total_entries"] == 1
+    assert set(body["journal_entries"][0]) == {
+        "id", "title", "content", "mood_score", "mood_category", "sentiment_label",
+        "dominant_topic", "emotion_distribution", "topics_distribution",
+        "analysis_status", "created_at", "updated_at",
+    }
+
+
+def test_export_data_only_contains_own_entries(client, make_user):
+    _, alice = make_user()
+    _, bob = make_user()
+    client.post("/api/v1/journal/entries", json={"content": "alice private"}, headers=alice)
+    body = client.get(f"{API}/export-data", headers=bob).json()
+    assert body["total_entries"] == 0
+
+
+# --- delete-account ---------------------------------------------------------
+
+def _delete(client, headers, password=PASSWORD, confirm="DELETE"):
+    return client.request("DELETE", f"{API}/delete-account", json={"password": password, "confirm": confirm}, headers=headers)
+
+
+def test_delete_account_wrong_password_is_401(client, make_user):
+    _, headers = make_user()
+    r = _delete(client, headers, password="wrong-password")
+    assert r.status_code == 401
+    assert r.json() == {"detail": "Incorrect password"}
+
+
+def test_delete_account_wrong_confirm_is_400(client, make_user):
+    _, headers = make_user()
+    r = _delete(client, headers, confirm="delete")
+    assert r.status_code == 400
+    assert r.json() == {"detail": 'Type "DELETE" to confirm account deletion'}
+
+
+def test_delete_account_removes_user_and_entries(client, make_user):
+    user, headers = make_user("carol")
+    client.post("/api/v1/journal/entries", json={"content": "a good day"}, headers=headers)
+
+    r = _delete(client, headers)
+    assert r.status_code == 200
+    assert r.json() == {"message": "Account and all data permanently deleted"}
+
+    assert _login(client, "carol").status_code == 401
+    assert client.get(f"{API}/export-data", headers=headers).status_code == 401
+    # Username is free again
+    _reset_rate_limits()
+    assert _register(client, "carol").status_code == 200
