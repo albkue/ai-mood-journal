@@ -105,3 +105,10 @@
 - Writes go through core BaseRepository(JournalEntry), not JournalRepository, to respect the module rule (no cross-module repository use).
 - Behaviour kept: /ml/entries/{id}/analyze still raises (500) on ML failure without writing; analyze-all and the background job mark failed. New: failure paths db.rollback() first; analyze-all failures now logged (type only).
 - Fixed: reset clears all 6 analysis fields (was 3).
+
+## 3.3 Export serializer (branch phase3/export-serializer)
+- app/journal/export.py: entry_to_dict(entry, fields) + ACCOUNT_FIELDS / ENTRIES_JSON_FIELDS / CSV_FIELDS; alias emotion -> sentiment_label; str() timestamps.
+- Field names deliberately NOT unified (sentiment_label vs emotion) to avoid breaking clients; unify in a versioned change if wanted.
+- JournalService.list_for_export (EXPORT_LIMIT 10_000, unchanged; ponytail note). auth router uses JournalService instead of JournalRepository (module rule).
+- Verified byte-identical output of all 3 exports vs pre-change snapshot (timestamps masked but separator kept). tests/test_export.py added. 93 passed.
+- Known gap kept: exports truncate silently at 10k entries (GDPR export should be complete) -> consider streaming later.
