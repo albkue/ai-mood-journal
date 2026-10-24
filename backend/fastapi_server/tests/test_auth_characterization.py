@@ -152,12 +152,14 @@ def test_invalid_bearer_token_is_401(client):
     assert r.headers["www-authenticate"] == "Bearer"
 
 
-def test_refresh_token_accepted_as_access_token_known_gap(client):
-    # get_current_user does not check the token "type" claim.
+def test_refresh_token_rejected_as_access_token(client):
+    # Fixed in 3.0a (was *_known_gap): get_current_user now requires type == "access".
     _register(client)
-    refresh = _login(client).json()["refresh_token"]
-    r = client.get(f"{API}/export-data", headers={"Authorization": f"Bearer {refresh}"})
-    assert r.status_code == 200
+    tokens = _login(client).json()
+    r = client.get(f"{API}/export-data", headers={"Authorization": f"Bearer {tokens['refresh_token']}"})
+    assert_error(r, 401, "unauthorized", "Could not validate credentials")
+    ok = client.get(f"{API}/export-data", headers={"Authorization": f"Bearer {tokens['access_token']}"})
+    assert ok.status_code == 200
 
 
 # --- export-data ------------------------------------------------------------

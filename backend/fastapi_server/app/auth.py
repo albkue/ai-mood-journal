@@ -87,7 +87,8 @@ async def get_current_user(
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         username: str = payload.get("sub")
-        if username is None:
+        # Refresh tokens live 7 days; only short-lived access tokens may call the API.
+        if username is None or payload.get("type") != "access":
             raise credentials_exception
         token_data = schemas.TokenData(username=username)
     except JWTError:
