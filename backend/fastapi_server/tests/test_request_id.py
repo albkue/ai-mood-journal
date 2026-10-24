@@ -27,7 +27,7 @@ def test_error_body_request_id_matches_header(client):
 
 def test_rate_limited_response_has_request_id(client):
     for _ in range(3):
-        client.get("/health")
+        client.post("/api/v1/auth/register", json={})
     r = client.post("/api/v1/auth/register", json={})
     assert r.status_code == 429
     assert r.json()["request_id"] == r.headers["x-request-id"]

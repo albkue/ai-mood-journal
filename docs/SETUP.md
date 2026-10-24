@@ -308,3 +308,11 @@ with `pg_dump --schema-only`).
 
 Production: stamping and every migration need explicit approval; destructive migrations
 ship with a tested `downgrade()`.
+
+## Rate limiting behind a proxy (Coolify / Traefik)
+
+The API limits requests per client IP (60/min overall, 5/min login, 3/min register, each
+counted separately). Behind Traefik the API sees the proxy's IP unless uvicorn trusts the
+proxy's `X-Forwarded-For` header. Set `FORWARDED_ALLOW_IPS` on the backend service to the
+proxy's address (or `*` **only** if the backend port is not published to the internet);
+otherwise every user shares one bucket.

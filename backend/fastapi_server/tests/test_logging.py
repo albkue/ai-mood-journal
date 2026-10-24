@@ -40,7 +40,7 @@ def test_access_log_line_per_request(client, make_user, caplog):
 
 def test_rate_limited_requests_are_logged(client, caplog):
     for _ in range(3):
-        client.get("/health")
+        client.post("/api/v1/auth/register", json={})  # 422s still count toward the 3/min limit
     with caplog.at_level(logging.INFO):
         client.post("/api/v1/auth/register", json={})
     assert [l["status"] for l in _lines(caplog) if l["logger"] == "app.access"] == [429]

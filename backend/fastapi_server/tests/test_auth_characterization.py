@@ -97,15 +97,26 @@ def test_login_rate_limit_is_5_per_minute(client):
     assert_error(_login(client), 429, "rate_limited", "Too many requests. Please try again later.")
 
 
-def test_rate_limit_counts_all_paths_per_ip_known_gap(client, make_user):
-    # The limiter stores every request per IP and compares the TOTAL with the current
-    # path's limit, so any 3 requests block /register and any 5 block /login. Behind
-    # Coolify's proxy every user shares one IP. Fixed in Phase 6.
+def test_rate_limit_buckets_are_per_path(client, make_user):
+    # Fixed in 3.0b (was *_known_gap): other traffic no longer counts toward the
+    # /register (3/min) and /login (5/min) limits.
     _, headers = make_user()
-    for _ in range(3):
+    for _ in range(10):
         client.get("/api/v1/journal/entries", headers=headers)
-    r = _register(client, "dave")
-    assert r.status_code == 429
+    assert _register(client, "dave").status_code == 200
+    assert _login(client, "dave").status_code == 200
+
+
+def test_register_limit_is_3_per_minute(client):
+    codes = [_register(client, f"u{i}").status_code for i in range(4)]
+    assert codes == [200, 200, 200, 429]
+
+
+def test_general_limit_is_60_per_minute(client, make_user):
+    _, headers = make_user()
+    codes = [client.get("/api/v1/journal/entries", headers=headers).status_code for _ in range(61)]
+    assert codes.count(200) == 60 and codes[-1] == 429
+    assert _login(client, "nobody").status_code == 401  # auth buckets unaffected
 
 
 # --- refresh ----------------------------------------------------------------
@@ -221,3 +232,12 @@ def test_delete_account_removes_user_and_entries(client, make_user):
     # Username is free again
     _reset_rate_limits()
     assert _register(client, "carol").status_code == 200
+
+
+def test_rate_limiter_evicts_idle_keys():
+    from app.main import RateLimitMiddleware
+    limiter = RateLimitMiddleware(app=None)
+    limiter.requests[("1.1.1.1", "*")] = [100.0]
+    limiter.requests[("2.2.2.2", "*")] = [155.0]
+    limiter._evict_idle(now=170.0)
+    assert list(limiter.requests) == [("2.2.2.2", "*")]

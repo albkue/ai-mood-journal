@@ -35,41 +35,49 @@ app.add_middleware(
 
 # --- Rate Limiting Middleware ---
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Simple in-memory rate limiter."""
-    
+    """In-memory sliding-window rate limiter with a separate bucket per limit.
+
+    ponytail: per-process memory; with several workers each has its own counts. Move to
+    Traefik middleware or a shared store if that matters (Phase 6). Behind a proxy,
+    request.client is the real client only when uvicorn trusts the proxy
+    (FORWARDED_ALLOW_IPS); otherwise every user shares the proxy's bucket.
+    """
+
+    MAX_TRACKED_KEYS = 10_000
+
     def __init__(self, app, max_requests: int = 60, window_seconds: int = 60):
         super().__init__(app)
         self.max_requests = max_requests
         self.window_seconds = window_seconds
-        self.requests = defaultdict(list)  # ip -> [timestamps]
-    
-    # Stricter limits for auth endpoints
+        self.requests = defaultdict(list)  # (ip, bucket) -> [timestamps]
+        # Stricter limits for auth endpoints, each counted on its own
         self.auth_limits = {"/api/v1/auth/login": 5, "/api/v1/auth/register": 3}
-    
+
     async def dispatch(self, request: Request, call_next):
         client_ip = request.client.host if request.client else "unknown"
         path = request.url.path
         now = time.time()
-        
-        # Determine rate limit for this path
+
+        bucket = path if path in self.auth_limits else "*"
         max_req = self.auth_limits.get(path, self.max_requests)
-        window = 60  # 1 minute window
-        
-        # Clean old entries
-        self.requests[client_ip] = [
-            t for t in self.requests[client_ip] if now - t < window
-        ]
-        
-        # Check rate limit
-        if len(self.requests[client_ip]) >= max_req:
+        key = (client_ip, bucket)
+
+        recent = [t for t in self.requests[key] if now - t < self.window_seconds]
+        if len(recent) >= max_req:
+            self.requests[key] = recent
             return error_response(request, status.HTTP_429_TOO_MANY_REQUESTS, "rate_limited",
                                   "Too many requests. Please try again later.")
-        
-        # Record this request
-        self.requests[client_ip].append(now)
-        
-        response = await call_next(request)
-        return response
+        recent.append(now)
+        self.requests[key] = recent
+
+        if len(self.requests) > self.MAX_TRACKED_KEYS:
+            self._evict_idle(now)
+
+        return await call_next(request)
+
+    def _evict_idle(self, now: float):
+        for key in [k for k, ts in self.requests.items() if not ts or now - ts[-1] >= self.window_seconds]:
+            del self.requests[key]
 
 
 app.add_middleware(RateLimitMiddleware, max_requests=60, window_seconds=60)
