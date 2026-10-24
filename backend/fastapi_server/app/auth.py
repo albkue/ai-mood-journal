@@ -3,10 +3,11 @@ from typing import Optional
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app import models, schemas
 from app.core.config import get_settings
+from app.core.logging import user_id_var
 from app.database import get_db
 
 _settings = get_settings()
@@ -73,6 +74,7 @@ def verify_token_type(token: str, expected_type: str):
 
 
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
 ):
@@ -93,6 +95,8 @@ async def get_current_user(
     user = get_user(db, username=token_data.username)
     if user is None:
         raise credentials_exception
+    request.state.user_id = user.id  # read by the access log
+    user_id_var.set(user.id)  # read by log records inside this request
     return user
 
 

@@ -8,10 +8,12 @@ from app.auth import get_current_active_user
 from app.core.errors import AnalysisNotFailed, BadRequest, EntryNotFound
 from app.services import JournalService
 import io
+import logging
 import csv
 import json
 from datetime import datetime
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/journal", tags=["journal"])
 journal_service = JournalService()
 
@@ -58,7 +60,8 @@ def run_ml_analysis(entry_id: int, user_id: int):
         if entry:
             journal_repo = JournalRepository()
             journal_repo.mark_analysis_failed(db, entry)
-        print(f"ML analysis failed for entry {entry_id}: {e}")
+        # Type only: ML exception messages can contain journal text.
+        logger.warning("ML analysis failed", extra={"entry_id": entry_id, "error_type": type(e).__name__})
     finally:
         db.close()
 

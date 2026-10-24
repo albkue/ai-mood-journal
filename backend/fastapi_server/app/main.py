@@ -5,10 +5,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.config import get_settings
 from app.core.errors import error_response, register_error_handlers
+from app.core.logging import AccessLogMiddleware, setup_logging
 from app.core.request_id import RequestIdMiddleware
 from app.routers import auth, journal, ml
 
 # Schema is managed by Alembic: `alembic upgrade head` (see docs/SETUP.md)
+
+setup_logging(get_settings().log_level)
 
 app = FastAPI(
     title="AI Mood Journal API",
@@ -90,6 +93,7 @@ class InputSanitizationMiddleware(BaseHTTPMiddleware):
 
 
 app.add_middleware(InputSanitizationMiddleware)
+app.add_middleware(AccessLogMiddleware)  # inside RequestId so the id is set; outside the limiter so 429s are logged
 # Added last = outermost: every response, including 429/413, carries X-Request-ID
 app.add_middleware(RequestIdMiddleware)
 
