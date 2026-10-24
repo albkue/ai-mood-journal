@@ -1,7 +1,7 @@
 # Status
 
 **Feature:** platform-redesign
-**Phase:** Phase 0 signed off (2026-10-23) -> Phase 1 done; gate WAIVED by user 2026-10-23 (CI not yet run on GitHub) -> Phase 2 (Foundations) tasks done; gate pending user sign-off
+**Phase:** Phase 0 signed off (2026-10-23) -> Phase 1 done; gate WAIVED by user 2026-10-23 (CI not yet run on GitHub) -> Phase 2 signed off by user 2026-10-24 (CI/staging waived) -> Phase 3 (Backend modules) in progress
 **Updated:** 2026-10-23
 
 ## Artifacts
@@ -32,6 +32,19 @@
 | 2.2 | Error envelope + domain errors | done (branch phase2/error-envelope); 72 tests |
 | 2.3 | Request-id middleware | done (branch phase2/request-id); 78 tests |
 | 2.4 | JSON logging, remove print(), never log content | done (branch phase2/json-logging); 86 tests incl. review fix |
+
+## Phase 3 - Backend modules
+| # | Task | Status |
+|---|---|---|
+| 3.0a | Hotfix: reject refresh tokens on protected routes | done (branch phase3/hotfix-token-type) |
+| 3.0b | Hotfix: rate limiter per-path buckets (+ proxy IP note) | done (branch phase3/hotfix-rate-limiter); 89 tests |
+| 3.1 | Module layout app/{auth,journal,insights,analysis} | todo |
+| 3.2 | AnalysisService.apply_result/reset (single writer; fixes stale fields) | todo |
+| 3.3 | Single export serializer | todo |
+| 3.4 | Insights aggregator into backend insights module | todo |
+| 3.5 | DTO validators (password/username/content limits, list cap) | todo |
+| 3.6 | Repositories stop committing; services own transactions | todo |
+| 3.7 | Coverage >= 80% on backend/app | todo |
 
 ## Phase gates (all required before next phase)
 CI green, characterization tests green, staging deploy, smoke test, user sign-off.

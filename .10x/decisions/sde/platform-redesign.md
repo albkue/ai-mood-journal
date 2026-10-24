@@ -80,3 +80,14 @@
 - Tests: tests/test_logging.py (6). Mutation-checked: reintroducing str(e) or hide_parameters=False makes 3 tests fail. Suite 84 passed. Verified real uvicorn output is JSON.
 - Debt: ml/services still print() plain-text status/errors (some include exception messages). Moves to ml_service logging in Phase 4.
 - 2.4 follow-up (automated security review): JsonFormatter drops exception messages from tracebacks (types + frames only, chained causes included). +2 tests, both fail on the old formatter. Suite 86 passed.
+
+## Phase 2 gate
+- Signed off by user 2026-10-24 with CI/staging waived.
+
+## 3.0a Token type hotfix (branch phase3/hotfix-token-type)
+- get_current_user requires payload type == "access". Flutter sends refresh tokens only in the /auth/refresh body: unaffected.
+
+## 3.0b Rate limiter hotfix (branch phase3/hotfix-rate-limiter)
+- Buckets: (ip, path) for /auth/login (5) and /auth/register (3); (ip, "*") for everything else (60). Idle-key eviction above 10k keys. Window uses window_seconds (was hard-coded 60).
+- Real client IP behind Traefik needs uvicorn FORWARDED_ALLOW_IPS (documented in docs/SETUP.md; set in Phase 6).
+- Two tests (logging, request_id) had relied on the bug to get a 429; now trigger the register limit directly. Suite 89 passed x2.
