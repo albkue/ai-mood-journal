@@ -3,11 +3,12 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
-from app import schemas, models
-from app.database import get_db
-from app.auth import get_current_active_user
+from app.auth.models import User
+from app.journal.models import JournalEntry
+from app.core.db import get_db
+from app.core.security import get_current_active_user
 from app.core.errors import EntryNotFound
-from app.repositories import JournalRepository
+from app.journal.repository import JournalRepository
 
 # Import ML services
 import sys
@@ -71,7 +72,7 @@ def _entries_to_dicts(entries) -> List[dict]:
 @router.post("/analyze", response_model=AnalyzeResponse)
 def analyze_text(
     request: AnalyzeRequest,
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Analyze text and return emotion and topic predictions (no DB save)"""
     result = insights_service.analyze_entry(request.text)
@@ -82,7 +83,7 @@ def analyze_text(
 def analyze_entry(
     entry_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Manually trigger analysis for a specific entry"""
     entry = journal_repo.get_by_id_and_user(db, entry_id, current_user.id)
@@ -115,12 +116,12 @@ def analyze_entry(
 @router.post("/entries/analyze-all")
 def analyze_all_entries(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Analyze all pending/failed entries for the current user"""
-    entries = db.query(models.JournalEntry).filter(
-        models.JournalEntry.user_id == current_user.id,
-        models.JournalEntry.analysis_status.in_(["pending", "failed"])
+    entries = db.query(JournalEntry).filter(
+        JournalEntry.user_id == current_user.id,
+        JournalEntry.analysis_status.in_(["pending", "failed"])
     ).all()
     
     analyzed_count = 0
@@ -155,7 +156,7 @@ def analyze_all_entries(
 def get_ml_insights(
     days: int = Query(default=30, ge=1, le=365),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Get ML-powered mood insights for a period (default: 30 days)"""
     entries = journal_repo.get_analyzed_entries(db, current_user.id)
@@ -180,7 +181,7 @@ def get_ml_insights(
 @router.get("/daily-insights")
 def get_daily_insights(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Get daily mood breakdown with emotions and topics per day"""
     entries = journal_repo.get_analyzed_entries(db, current_user.id)
@@ -193,7 +194,7 @@ def get_daily_insights(
 def get_streaks(
     good_threshold: float = Query(default=0.5, ge=0.0, le=1.0),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Get mood streaks (consecutive good days)"""
     entries = journal_repo.get_analyzed_entries(db, current_user.id)
@@ -205,7 +206,7 @@ def get_streaks(
 @router.get("/time-of-day")
 def get_time_of_day(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Get mood patterns by time of day (morning/afternoon/evening/night)"""
     entries = journal_repo.get_analyzed_entries(db, current_user.id)
@@ -217,7 +218,7 @@ def get_time_of_day(
 @router.get("/weekly-patterns")
 def get_weekly_patterns(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Get mood patterns by day of week (weekday vs weekend comparison)"""
     entries = journal_repo.get_analyzed_entries(db, current_user.id)
@@ -229,7 +230,7 @@ def get_weekly_patterns(
 @router.get("/topic-patterns")
 def get_topic_patterns(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Get topic-emotion correlation patterns.
     
@@ -248,7 +249,7 @@ def get_topic_patterns(
 def get_entry_explanation(
     entry_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Get explanation for WHY a specific entry got its emotion prediction."""
     entry = journal_repo.get_by_id_and_user(db, entry_id, current_user.id)

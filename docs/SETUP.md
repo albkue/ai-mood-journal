@@ -185,14 +185,14 @@ mood_journal/
 │   └── fastapi_server/
 │       ├── app/
 │       │   ├── main.py
-│       │   ├── database.py
-│       │   ├── models.py
-│       │   ├── schemas.py
-│       │   ├── auth.py
-│       │   ├── repositories/
-│       │   ├── routers/
-│       │   └── services/
-│       └── requirements.txt
+│       │   ├── core/        # config, db, security, errors, logging, request_id
+│       │   ├── auth/        # router, service, repository, models, schemas
+│       │   ├── journal/     # router, service, repository, models, schemas
+│       │   ├── analysis/    # /ml router
+│       │   └── shared/
+│       ├── migrations/      # Alembic
+│       ├── tests/
+│       └── requirements*.txt
 ├── frontend/
 │   └── flutter_app/
 │       ├── lib/
@@ -300,7 +300,7 @@ creates tables on startup. `docker compose up` runs `alembic upgrade head` befor
 | New, empty database | `alembic upgrade head` |
 | **Existing database created before Alembic** (tables exist, no `alembic_version`) | `alembic stamp 0001_baseline` **once**, then `alembic upgrade head` |
 | After pulling new migrations | `alembic upgrade head` |
-| Create a migration after changing `app/models.py` | `alembic revision --autogenerate -m "describe change"`, then review the file |
+| Create a migration after changing a module's `models.py` | `alembic revision --autogenerate -m "describe change"`, then review the file |
 
 If `upgrade` fails with `relation "users" already exists`, the database predates Alembic:
 stamp it as shown above. `0001_baseline` matches the old `create_all` schema exactly (verified

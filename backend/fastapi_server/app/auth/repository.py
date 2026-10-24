@@ -1,7 +1,7 @@
 from typing import Optional
 from sqlalchemy.orm import Session
-from app.models import User
-from app.repositories.base_repository import BaseRepository
+from app.auth.models import User
+from app.core.repository import BaseRepository
 
 
 class UserRepository(BaseRepository[User]):

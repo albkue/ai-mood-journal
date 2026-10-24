@@ -1,9 +1,9 @@
 from typing import List
 from sqlalchemy.orm import Session
-from app import schemas
-from app.models import User
+from app.journal import schemas
+from app.auth.models import User
 from app.core.errors import EntryNotFound
-from app.repositories import JournalRepository
+from app.journal.repository import JournalRepository
 
 
 class JournalService:

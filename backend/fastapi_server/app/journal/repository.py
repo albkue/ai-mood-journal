@@ -1,7 +1,7 @@
 from typing import List, Optional
 from sqlalchemy.orm import Session
-from app.models import JournalEntry
-from app.repositories.base_repository import BaseRepository
+from app.journal.models import JournalEntry
+from app.core.repository import BaseRepository
 
 
 class JournalRepository(BaseRepository[JournalEntry]):

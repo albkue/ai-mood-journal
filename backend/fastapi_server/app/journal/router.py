@@ -2,11 +2,13 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, BackgroundTasks, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
-from app import schemas, models
-from app.database import get_db
-from app.auth import get_current_active_user
+from app.journal import schemas
+from app.auth.models import User
+from app.journal.models import JournalEntry
+from app.core.db import get_db
+from app.core.security import get_current_active_user
 from app.core.errors import AnalysisNotFailed, BadRequest, EntryNotFound
-from app.services import JournalService
+from app.journal.service import JournalService
 import io
 import logging
 import csv
@@ -20,8 +22,8 @@ journal_service = JournalService()
 
 def run_ml_analysis(entry_id: int, user_id: int):
     """Background task: Run ML analysis on a journal entry"""
-    from app.database import SessionLocal
-    from app.repositories import JournalRepository
+    from app.core.db import SessionLocal
+    from app.journal.repository import JournalRepository
     import sys, os
     _ml_paths = [
         os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'ml')),
@@ -56,7 +58,7 @@ def run_ml_analysis(entry_id: int, user_id: int):
         
     except Exception as e:
         # Mark as failed so we can retry later
-        entry = db.query(models.JournalEntry).filter(models.JournalEntry.id == entry_id).first()
+        entry = db.query(JournalEntry).filter(JournalEntry.id == entry_id).first()
         if entry:
             journal_repo = JournalRepository()
             journal_repo.mark_analysis_failed(db, entry)
@@ -71,10 +73,10 @@ def create_entry(
     entry: schemas.JournalEntryCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Create a new journal entry. ML analysis runs in background."""
-    from app.utils.sanitization import sanitize_string, sanitize_content
+    from app.shared.sanitization import sanitize_string, sanitize_content
     
     title = sanitize_string(entry.title, max_length=200) if entry.title else ""
     content = sanitize_content(entry.content)
@@ -95,7 +97,7 @@ def get_entries(
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Get all journal entries for current user."""
     return journal_service.get_entries(db, current_user, skip, limit)
@@ -105,7 +107,7 @@ def get_entries(
 def get_entry(
     entry_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Get a specific journal entry."""
     return journal_service.get_entry(db, current_user, entry_id)
@@ -117,10 +119,10 @@ def update_entry(
     entry_update: schemas.JournalEntryUpdate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Update a journal entry. Re-triggers ML analysis if content changes."""
-    from app.utils.sanitization import sanitize_string, sanitize_content
+    from app.shared.sanitization import sanitize_string, sanitize_content
     
     if entry_update.content is None and entry_update.title is None:
         raise BadRequest("Content or title is required")
@@ -142,7 +144,7 @@ def update_entry(
 def delete_entry(
     entry_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Delete a journal entry."""
     journal_service.delete_entry(db, current_user, entry_id)
@@ -152,7 +154,7 @@ def delete_entry(
 @router.get("/insights", response_model=schemas.MoodInsight)
 def get_insights(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Get mood insights for current user."""
     return journal_service.get_insights(db, current_user)
@@ -163,10 +165,10 @@ def retry_analysis(
     entry_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Retry ML analysis for a failed entry."""
-    from app.repositories import JournalRepository
+    from app.journal.repository import JournalRepository
     journal_repo = JournalRepository()
     entry = journal_repo.get_by_id_and_user(db, entry_id, current_user.id)
     if not entry:
@@ -184,10 +186,10 @@ def retry_analysis(
 @router.get("/entries/export/json")
 def export_entries_json(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Export all journal entries as JSON file."""
-    from app.repositories import JournalRepository
+    from app.journal.repository import JournalRepository
     journal_repo = JournalRepository()
     entries = journal_repo.get_by_user(db, current_user.id, limit=10000)
     
@@ -224,10 +226,10 @@ def export_entries_json(
 @router.get("/entries/export/csv")
 def export_entries_csv(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """Export all journal entries as CSV file."""
-    from app.repositories import JournalRepository
+    from app.journal.repository import JournalRepository
     journal_repo = JournalRepository()
     entries = journal_repo.get_by_user(db, current_user.id, limit=10000)
     

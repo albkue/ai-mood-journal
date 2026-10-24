@@ -6,9 +6,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import StatementError
 
 from app.core.logging import JsonFormatter
-from app.database import engine
+from app.core.db import engine
 from app.main import app
-from app.routers import journal as journal_router
+from app.journal import router as journal_router
 
 SECRET_TEXT = "zebra-unicorn-private-diary-line"
 FMT = JsonFormatter()

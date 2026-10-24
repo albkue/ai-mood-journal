@@ -5,10 +5,11 @@ from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from app import models, schemas
+from app.auth import schemas
+from app.auth.models import User
 from app.core.config import get_settings
 from app.core.logging import user_id_var
-from app.database import get_db
+from app.core.db import get_db
 
 _settings = get_settings()
 SECRET_KEY = _settings.secret_key
@@ -29,7 +30,7 @@ def get_password_hash(password):
 
 
 def get_user(db: Session, username: str):
-    return db.query(models.User).filter(models.User.username == username).first()
+    return db.query(User).filter(User.username == username).first()
 
 
 def authenticate_user(db: Session, username: str, password: str):

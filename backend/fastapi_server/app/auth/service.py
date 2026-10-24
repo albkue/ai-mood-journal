@@ -1,13 +1,13 @@
 from datetime import timedelta
 from sqlalchemy.orm import Session
-from app import schemas
-from app.auth import (
+from app.auth import schemas
+from app.core.security import (
     verify_password, get_password_hash, 
     create_access_token, create_refresh_token,
     verify_token_type, ACCESS_TOKEN_EXPIRE_MINUTES
 )
 from app.core.errors import EmailTaken, InvalidCredentials, InvalidToken, UsernameTaken
-from app.repositories import UserRepository
+from app.auth.repository import UserRepository
 
 
 class AuthService:

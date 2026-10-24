@@ -269,7 +269,7 @@ insights = service.get_mood_trends(entries)
 
 ### API Endpoint
 
-**File:** `backend/fastapi_server/app/routers/ml.py`
+**File:** `backend/fastapi_server/app/analysis/router.py`
 
 ```python
 @router.post("/analyze")

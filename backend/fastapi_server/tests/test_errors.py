@@ -2,7 +2,7 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.routers import journal as journal_router
+from app.journal import router as journal_router
 from conftest import assert_error
 
 

@@ -7,7 +7,9 @@ from app.core.config import get_settings
 from app.core.errors import error_response, register_error_handlers
 from app.core.logging import AccessLogMiddleware, setup_logging
 from app.core.request_id import RequestIdMiddleware
-from app.routers import auth, journal, ml
+from app.analysis import router as ml
+from app.auth import router as auth
+from app.journal import router as journal
 
 # Schema is managed by Alembic: `alembic upgrade head` (see docs/SETUP.md)
 

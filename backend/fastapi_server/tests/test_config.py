@@ -36,7 +36,7 @@ def test_cors_origins_parsed_from_comma_list():
 def test_jwt_secret_comes_from_env_and_old_default_tokens_are_rejected(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", STRONG)
     get_settings.cache_clear()
-    import app.auth as auth
+    import app.core.security as auth
     auth = importlib.reload(auth)
     try:
         assert auth.SECRET_KEY == STRONG

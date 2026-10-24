@@ -1,23 +1,6 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 from datetime import datetime
 from typing import Optional, List, Dict
-
-
-class UserBase(BaseModel):
-    email: EmailStr
-    username: str
-
-
-class UserCreate(UserBase):
-    password: str
-
-
-class User(UserBase):
-    id: int
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class JournalEntryBase(BaseModel):
@@ -61,13 +44,3 @@ class MoodInsight(BaseModel):
     mood_volatility: Optional[float] = None
     best_day: Optional[str] = None
     worst_day: Optional[str] = None
-
-
-class Token(BaseModel):
-    access_token: str
-    refresh_token: str
-    token_type: str
-
-
-class TokenData(BaseModel):
-    username: Optional[str] = None

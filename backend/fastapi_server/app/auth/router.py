@@ -3,11 +3,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from datetime import datetime
-from app import schemas, models
-from app.database import get_db
-from app.auth import get_current_active_user
+from app.auth import schemas
+from app.auth.models import User
+from app.core.db import get_db
+from app.core.security import get_current_active_user
 from app.core.errors import BadRequest, InvalidCredentials
-from app.services import AuthService
+from app.auth.service import AuthService
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 auth_service = AuthService()
@@ -20,7 +21,7 @@ class LoginRequest(BaseModel):
 
 @router.post("/register", response_model=schemas.User)
 def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
-    from app.utils.sanitization import sanitize_string, validate_email
+    from app.shared.sanitization import sanitize_string, validate_email
     
     # Sanitize inputs
     user.username = sanitize_string(user.username, max_length=50)
@@ -54,13 +55,13 @@ async def refresh_token(
 @router.get("/export-data")
 def export_user_data(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """
     Export all user data as JSON (GDPR right to data portability).
     Returns user profile + all journal entries.
     """
-    from app.repositories import JournalRepository
+    from app.journal.repository import JournalRepository
     journal_repo = JournalRepository()
     entries = journal_repo.get_by_user(db, current_user.id, limit=10000)
     
@@ -108,13 +109,13 @@ class DeleteAccountRequest(BaseModel):
 def delete_account(
     request: DeleteAccountRequest,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_active_user)
+    current_user: User = Depends(get_current_active_user)
 ):
     """
     Permanently delete user account and all associated data.
     Requires password confirmation and typing "DELETE" to confirm.
     """
-    from app.auth import verify_password
+    from app.core.security import verify_password
     
     # Verify password
     if not verify_password(request.password, current_user.hashed_password):
@@ -125,7 +126,7 @@ def delete_account(
         raise BadRequest('Type "DELETE" to confirm account deletion')
     
     # Delete all journal entries
-    from app.models import JournalEntry
+    from app.journal.models import JournalEntry
     db.query(JournalEntry).filter(
         JournalEntry.user_id == current_user.id
     ).delete()

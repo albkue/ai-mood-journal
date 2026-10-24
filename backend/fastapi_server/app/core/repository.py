@@ -1,6 +1,6 @@
 from typing import Generic, TypeVar, Type, List, Optional
 from sqlalchemy.orm import Session
-from app.database import Base
+from app.core.db import Base
 
 ModelType = TypeVar("ModelType", bound=Base)
 

@@ -29,9 +29,9 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.database import engine
+from app.core.db import engine
 from app.main import app
-from app.routers import ml as ml_router
+from app.analysis import router as ml_router
 import services.entry_analyzer as entry_analyzer_module
 
 PASSWORD = "correct-horse-battery"
