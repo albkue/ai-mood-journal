@@ -31,8 +31,7 @@ from sqlalchemy import text
 
 from app.core.db import engine
 from app.main import app
-from app.analysis import router as ml_router
-import services.entry_analyzer as entry_analyzer_module
+import services.entry_analyzer as entry_analyzer_module  # importable once app put ml/ on sys.path
 
 PASSWORD = "correct-horse-battery"
 
@@ -95,8 +94,8 @@ def client(migrated_db):
 @pytest.fixture(autouse=True)
 def fake_analyzer(monkeypatch):
     fake = FakeAnalyzer()
+    # AnalysisService resolves the analyzer per call, so one patch covers every path.
     monkeypatch.setattr(entry_analyzer_module, "_analyzer", fake)
-    monkeypatch.setattr(ml_router.insights_service, "entry_analyzer", fake)
     return fake
 
 

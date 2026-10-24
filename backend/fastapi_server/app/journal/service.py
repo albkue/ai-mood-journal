@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from app.journal import schemas
 from app.auth.models import User
 from app.core.errors import EntryNotFound
+from app.analysis.service import analysis_service
 from app.journal.repository import JournalRepository
 
 
@@ -31,7 +32,7 @@ class JournalService:
         # Update fields
         if content is not None:
             entry.content = content
-            entry = self.journal_repo.clear_analysis(db, entry)  # Reset to pending
+            entry = analysis_service.reset(db, entry)  # clears every analysis field, status pending
         if title is not None:
             entry.title = title
             db.commit()

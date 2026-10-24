@@ -4,29 +4,12 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from app.auth.models import User
-from app.journal.models import JournalEntry
 from app.core.db import get_db
 from app.core.security import get_current_active_user
 from app.core.errors import EntryNotFound
 from app.journal.repository import JournalRepository
 
-# Import ML services
-import sys
-import os
-
-# Try multiple paths for local dev vs Docker
-_ml_paths = [
-    # Local dev: project_root/ml
-    os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'ml')),
-    # Docker: /ml (mounted at container root)
-    '/ml',
-    # Docker alternative: same level as /app
-    os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'ml')),
-]
-for _p in _ml_paths:
-    if os.path.exists(_p) and _p not in sys.path:
-        sys.path.insert(0, _p)
-        break
+from app.analysis.service import analysis_service  # also puts ml/ on sys.path
 
 from services.insights_service import get_insights_service
 
@@ -75,8 +58,7 @@ def analyze_text(
     current_user: User = Depends(get_current_active_user)
 ):
     """Analyze text and return emotion and topic predictions (no DB save)"""
-    result = insights_service.analyze_entry(request.text)
-    return AnalyzeResponse(**result)
+    return AnalyzeResponse(**analysis_service.analyze_text(request.text))
 
 
 @router.post("/entries/{entry_id}/analyze")
@@ -90,17 +72,8 @@ def analyze_entry(
     if not entry:
         raise EntryNotFound()
     
-    result = insights_service.analyze_entry(entry.content)
-    entry = journal_repo.update_analysis(
-        db, entry,
-        mood_score=result['mood_score'],
-        sentiment_label=result['emotion'],
-        dominant_topic=result.get('dominant_topic'),
-        mood_category=result.get('mood_category'),
-        emotion_distribution=result.get('emotion_distribution'),
-        topics_distribution=result.get('topics_distribution')
-    )
-    
+    result = analysis_service.analyze(db, entry)
+
     return {
         "entry_id": entry.id,
         "emotion": result['emotion'],
@@ -119,30 +92,8 @@ def analyze_all_entries(
     current_user: User = Depends(get_current_active_user)
 ):
     """Analyze all pending/failed entries for the current user"""
-    entries = db.query(JournalEntry).filter(
-        JournalEntry.user_id == current_user.id,
-        JournalEntry.analysis_status.in_(["pending", "failed"])
-    ).all()
-    
-    analyzed_count = 0
-    failed_count = 0
-    for entry in entries:
-        try:
-            result = insights_service.analyze_entry(entry.content)
-            journal_repo.update_analysis(
-                db, entry,
-                mood_score=result['mood_score'],
-                sentiment_label=result['emotion'],
-                dominant_topic=result.get('dominant_topic'),
-                mood_category=result.get('mood_category'),
-                emotion_distribution=result.get('emotion_distribution'),
-                topics_distribution=result.get('topics_distribution')
-            )
-            analyzed_count += 1
-        except Exception:
-            journal_repo.mark_analysis_failed(db, entry)
-            failed_count += 1
-    
+    analyzed_count, failed_count = analysis_service.analyze_pending(db, current_user.id)
+
     return {
         "message": f"Analyzed {analyzed_count} entries, {failed_count} failed",
         "analyzed_count": analyzed_count,

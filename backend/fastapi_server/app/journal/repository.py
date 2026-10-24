@@ -38,35 +38,3 @@ class JournalRepository(BaseRepository[JournalEntry]):
             "content": content,
             "analysis_status": "pending"
         })
-
-    def update_analysis(
-        self, db: Session, entry: JournalEntry,
-        mood_score: float,
-        sentiment_label: str,
-        dominant_topic: str = None,
-        mood_category: str = None,
-        emotion_distribution: dict = None,
-        topics_distribution: dict = None
-    ) -> JournalEntry:
-        return self.update(db, entry, {
-            "mood_score": mood_score,
-            "sentiment_label": sentiment_label,
-            "dominant_topic": dominant_topic,
-            "mood_category": mood_category,
-            "emotion_distribution": emotion_distribution,
-            "topics_distribution": topics_distribution,
-            "analysis_status": "analyzed"
-        })
-
-    def mark_analysis_failed(self, db: Session, entry: JournalEntry) -> JournalEntry:
-        return self.update(db, entry, {
-            "analysis_status": "failed"
-        })
-
-    def clear_analysis(self, db: Session, entry: JournalEntry) -> JournalEntry:
-        return self.update(db, entry, {
-            "mood_score": None,
-            "sentiment_label": None,
-            "dominant_topic": None,
-            "analysis_status": "pending"
-        })

@@ -4,68 +4,18 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from app.journal import schemas
 from app.auth.models import User
-from app.journal.models import JournalEntry
 from app.core.db import get_db
 from app.core.security import get_current_active_user
 from app.core.errors import AnalysisNotFailed, BadRequest, EntryNotFound
+from app.analysis.service import analysis_service
 from app.journal.service import JournalService
 import io
-import logging
 import csv
 import json
 from datetime import datetime
 
-logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/journal", tags=["journal"])
 journal_service = JournalService()
-
-
-def run_ml_analysis(entry_id: int, user_id: int):
-    """Background task: Run ML analysis on a journal entry"""
-    from app.core.db import SessionLocal
-    from app.journal.repository import JournalRepository
-    import sys, os
-    _ml_paths = [
-        os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', 'ml')),
-        '/ml',
-        os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'ml')),
-    ]
-    for _p in _ml_paths:
-        if os.path.exists(_p) and _p not in sys.path:
-            sys.path.insert(0, _p)
-            break
-    from services.entry_analyzer import get_entry_analyzer
-    
-    db = SessionLocal()
-    try:
-        journal_repo = JournalRepository()
-        analyzer = get_entry_analyzer()
-        
-        entry = journal_repo.get_by_id_and_user(db, entry_id, user_id)
-        if not entry:
-            return
-        
-        result = analyzer.analyze(entry.content)
-        journal_repo.update_analysis(
-            db, entry,
-            mood_score=result['mood_score'],
-            sentiment_label=result['emotion'],
-            dominant_topic=result.get('dominant_topic'),
-            mood_category=result.get('mood_category'),
-            emotion_distribution=result.get('emotion_distribution'),
-            topics_distribution=result.get('topics_distribution')
-        )
-        
-    except Exception as e:
-        # Mark as failed so we can retry later
-        entry = db.query(JournalEntry).filter(JournalEntry.id == entry_id).first()
-        if entry:
-            journal_repo = JournalRepository()
-            journal_repo.mark_analysis_failed(db, entry)
-        # Type only: ML exception messages can contain journal text.
-        logger.warning("ML analysis failed", extra={"entry_id": entry_id, "error_type": type(e).__name__})
-    finally:
-        db.close()
 
 
 @router.post("/entries", response_model=schemas.JournalEntry)
@@ -87,7 +37,7 @@ def create_entry(
     new_entry = journal_service.create_entry(db, current_user, title, content)
     
     # Schedule ML analysis as background task
-    background_tasks.add_task(run_ml_analysis, new_entry.id, current_user.id)
+    background_tasks.add_task(analysis_service.run_job, new_entry.id, current_user.id)
     
     return new_entry
 
@@ -136,7 +86,7 @@ def update_entry(
     )
     # Re-trigger ML analysis if content changed
     if content is not None:
-        background_tasks.add_task(run_ml_analysis, updated_entry.id, current_user.id)
+        background_tasks.add_task(analysis_service.run_job, updated_entry.id, current_user.id)
     return updated_entry
 
 
@@ -177,8 +127,8 @@ def retry_analysis(
         raise AnalysisNotFailed()
     
     # Reset to pending and retry
-    journal_repo.clear_analysis(db, entry)
-    background_tasks.add_task(run_ml_analysis, entry_id, current_user.id)
+    analysis_service.reset(db, entry)
+    background_tasks.add_task(analysis_service.run_job, entry_id, current_user.id)
     
     return {"message": "Analysis retry scheduled"}
 

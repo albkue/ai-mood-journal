@@ -140,17 +140,17 @@ def test_update_content_reanalyzes(client, make_user, fake_analyzer):
     assert fake_analyzer.calls == 2
 
 
-def test_update_content_leaves_stale_category_when_reanalysis_fails_known_gap(client, make_user, fake_analyzer):
-    # clear_analysis resets score/label/topic but not mood_category or distributions.
+def test_update_content_clears_all_analysis_when_reanalysis_fails(client, make_user, fake_analyzer):
+    # Fixed in 3.2 (was *_known_gap): AnalysisService.reset clears every analysis field.
     _, h = make_user()
     eid = _create(client, h, "a good day")["id"]
     fake_analyzer.fail = True
     client.put(f"{J}/entries/{eid}", json={"content": "changed"}, headers=h)
     entry = client.get(f"{J}/entries/{eid}", headers=h).json()
     assert entry["analysis_status"] == "failed"
-    assert entry["sentiment_label"] is None
-    assert entry["mood_category"] == "great"
-    assert entry["emotion_distribution"] == {"joy": 0.9}
+    for field in ("mood_score", "mood_category", "sentiment_label", "dominant_topic",
+                  "emotion_distribution", "topics_distribution"):
+        assert entry[field] is None, field
 
 
 # --- delete -----------------------------------------------------------------
@@ -354,6 +354,27 @@ def test_ml_analyze_entry(client, make_user):
         "entry_id", "emotion", "mood_score", "mood_category", "dominant_topic",
         "emotion_distribution", "topics_distribution", "analysis_status",
     }
+
+
+def test_ml_analyze_entry_failure_is_500_and_leaves_entry_unchanged(make_user, fake_analyzer):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    _, h = make_user()
+    with TestClient(app, raise_server_exceptions=False) as c:
+        eid = c.post(f"{J}/entries", json={"content": "a good day"}, headers=h).json()["id"]
+        fake_analyzer.fail = True
+        r = c.post(f"{ML}/entries/{eid}/analyze", headers=h)
+        assert r.status_code == 500
+        assert c.get(f"{J}/entries/{eid}", headers=h).json()["sentiment_label"] == "joy"
+
+
+def test_ml_analyze_all_counts_failures(client, make_user, fake_analyzer):
+    _, h = make_user()
+    fake_analyzer.fail = True
+    _create(client, h)
+    _create(client, h)
+    r = client.post(f"{ML}/entries/analyze-all", headers=h)
+    assert r.json() == {"message": "Analyzed 0 entries, 2 failed", "analyzed_count": 0, "failed_count": 2}
 
 
 def test_ml_analyze_all_processes_failed_entries(client, make_user, fake_analyzer):
