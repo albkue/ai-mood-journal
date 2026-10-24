@@ -98,3 +98,10 @@
 - app/auth/models.py imports app.journal.models at the bottom so the relationship resolves when auth is imported alone.
 - insights/ module not created yet: lands in 3.4 with the aggregator move. run_ml_analysis still lives in journal/router.py until 3.2.
 - Verified: 89 passed; OpenAPI byte-identical (worktree diff); alembic check clean; configure_mappers with auth-only import OK.
+
+## 3.2 AnalysisService (branch phase3/analysis-service)
+- app/analysis/service.py is the only writer of analysis columns (grep-verified; remaining hits are reads/exports or create's initial "pending").
+- Analyzer resolved per call via services.entry_analyzer.get_entry_analyzer() -> conftest patches one place (insights_service patch removed).
+- Writes go through core BaseRepository(JournalEntry), not JournalRepository, to respect the module rule (no cross-module repository use).
+- Behaviour kept: /ml/entries/{id}/analyze still raises (500) on ML failure without writing; analyze-all and the background job mark failed. New: failure paths db.rollback() first; analyze-all failures now logged (type only).
+- Fixed: reset clears all 6 analysis fields (was 3).
