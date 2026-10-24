@@ -105,8 +105,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       if (value == null || value.isEmpty) {
                         return 'Please enter a username';
                       }
-                      if (value.length < 3) {
-                        return 'Username must be at least 3 characters';
+                      if (value.length < 3 || value.length > 50) {
+                        return 'Username must be 3-50 characters';
+                      }
+                      if (!RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(value)) {
+                        return 'Use only letters, digits, _ . -';
                       }
                       return null;
                     },
@@ -124,8 +127,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       if (value == null || value.isEmpty) {
                         return 'Please enter a password';
                       }
-                      if (value.length < 6) {
-                        return 'Password must be at least 6 characters';
+                      if (value.length < 8) {
+                        return 'Password must be at least 8 characters';
                       }
                       return null;
                     },

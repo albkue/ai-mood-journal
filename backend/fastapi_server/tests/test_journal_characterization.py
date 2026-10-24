@@ -84,7 +84,10 @@ def test_list_skip_and_limit(client, make_user):
     for i in range(3):
         _create(client, h, f"entry {i}")
     assert len(client.get(f"{J}/entries?skip=1&limit=1", headers=h).json()) == 1
-    assert len(client.get(f"{J}/entries?limit=1000", headers=h).json()) == 3  # no upper cap yet
+    # 3.5: limit is capped at 100 (was unbounded)
+    assert client.get(f"{J}/entries?limit=100", headers=h).status_code == 200
+    assert client.get(f"{J}/entries?limit=101", headers=h).status_code == 422
+    assert client.get(f"{J}/entries?skip=-1", headers=h).status_code == 422
 
 
 def test_get_missing_entry_is_404(client, make_user):

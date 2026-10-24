@@ -23,13 +23,7 @@ class LoginRequest(BaseModel):
 
 @router.post("/register", response_model=schemas.User)
 def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
-    from app.shared.sanitization import sanitize_string, validate_email
-    
-    # Sanitize inputs
-    user.username = sanitize_string(user.username, max_length=50)
-    if not validate_email(user.email):
-        raise BadRequest("Invalid email format")
-    
+    # Username/password/email are validated by UserCreate (422 on failure).
     return auth_service.register(db, user)
 
 

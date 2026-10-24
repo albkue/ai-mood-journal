@@ -70,9 +70,3 @@ def sanitize_content(content: str, max_length: int = 50000) -> str:
         cleaned = cleaned[:max_length]
     
     return cleaned.strip()
-
-
-def validate_email(email: str) -> bool:
-    """Basic email validation."""
-    pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
-    return bool(re.match(pattern, email))

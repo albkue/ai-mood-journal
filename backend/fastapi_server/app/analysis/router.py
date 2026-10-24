@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.auth.models import User
 from app.core.db import get_db
@@ -16,7 +16,7 @@ journal_service = JournalService()
 
 
 class AnalyzeRequest(BaseModel):
-    text: str
+    text: str = Field(min_length=1, max_length=10_000)  # bounds CPU per request
 
 
 class AnalyzeResponse(BaseModel):

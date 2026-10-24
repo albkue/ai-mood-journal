@@ -57,14 +57,19 @@ def test_register_missing_field_is_422(client):
     assert r.status_code == 422
 
 
-def test_register_strips_html_from_username(client):
+def test_register_rejects_html_in_username(client):
+    # 3.5: usernames must match [A-Za-z0-9_.-]{3,50} (was: HTML stripped, then accepted)
     r = _register(client, username="<b>bob</b>", email="bob@example.com")
-    assert r.status_code == 200
-    assert r.json()["username"] == "bob"
+    assert_error(r, 422, "validation_error", "Request validation failed")
+    assert [e["field"] for e in r.json()["errors"]] == ["username"]
 
 
-def test_register_accepts_one_char_password_known_gap(client):
-    assert _register(client, password="a").status_code == 200
+def test_register_rejects_short_password(client):
+    # 3.5 (was *_known_gap): minimum 8 characters
+    r = _register(client, password="a" * 7)
+    assert_error(r, 422, "validation_error", "Request validation failed")
+    assert [e["field"] for e in r.json()["errors"]] == ["password"]
+    assert _register(client, password="a" * 8).status_code == 200
 
 
 # --- login ------------------------------------------------------------------
@@ -108,7 +113,7 @@ def test_rate_limit_buckets_are_per_path(client, make_user):
 
 
 def test_register_limit_is_3_per_minute(client):
-    codes = [_register(client, f"u{i}").status_code for i in range(4)]
+    codes = [_register(client, f"user{i}").status_code for i in range(4)]
     assert codes == [200, 200, 200, 429]
 
 

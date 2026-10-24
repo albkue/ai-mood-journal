@@ -40,8 +40,8 @@ def create_entry(
 
 @router.get("/entries", response_model=List[schemas.JournalEntry])
 def get_entries(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
 ):
