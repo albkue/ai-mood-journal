@@ -23,7 +23,7 @@ class JournalRepository(BaseRepository[JournalEntry]):
         return db.query(JournalEntry).filter(
             JournalEntry.user_id == user_id,
             JournalEntry.analysis_status == "analyzed"
-        ).all()
+        ).order_by(JournalEntry.created_at, JournalEntry.id).all()
 
     def get_pending_entries(self, db: Session, user_id: int) -> List[JournalEntry]:
         return db.query(JournalEntry).filter(

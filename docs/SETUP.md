@@ -207,7 +207,7 @@ mood_journal/
 │   ├── services/
 │   │   ├── emotion_predictor.py
 │   │   ├── topic_modeler.py
-│   │   └── insights_service.py
+│   │   └── entry_analyzer.py
 │   ├── preprocessing/
 │   ├── training/
 │   └── tests/

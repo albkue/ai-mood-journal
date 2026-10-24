@@ -245,6 +245,11 @@ POST /ml/analyze
 
 ### Get Mood Insights
 
+> **Canonical paths (since Phase 3.4):** `/insights/summary`, `/insights/daily`,
+> `/insights/streaks`, `/insights/time-of-day`, `/insights/weekly`, `/insights/topics`,
+> `/insights/entries/{id}/explanation`. The `/ml/*` insight paths below and
+> `/journal/insights` still work, return the same bodies, and send `Deprecation: true`.
+
 ```http
 GET /ml/insights
 ```

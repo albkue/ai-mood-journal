@@ -219,69 +219,22 @@ words = modeler.get_topic_keywords("topic_7_time")
 
 ---
 
-### 4. Insights Service
+### 4. Insights (moved to the backend)
 
-**File:** `ml/services/insights_service.py`
-
-**Responsibilities:**
-- Aggregate emotions by day
-- Calculate mood trends
-- Compute statistics
-
-**Usage:**
-```python
-from ml.services.insights_service import get_insights_service
-
-service = get_insights_service()
-
-# Analyze single entry
-result = service.analyze_entry("I had a wonderful day!")
-# Output: {
-#   "emotion": "joy",
-#   "confidence": 0.85,
-#   "mood_score": 0.9,
-#   "dominant_topic": "topic_7_time",
-#   "topic_confidence": 0.43
-# }
-
-# Get daily aggregation
-daily = service.aggregate_daily_emotions(entries)
-# Output: {
-#   "daily_scores": [...],
-#   "trend": "improving" | "declining" | "stable"
-# }
-
-# Get full insights
-insights = service.get_mood_trends(entries)
-# Output: {
-#   "average_mood": 0.65,
-#   "mood_volatility": 0.15,
-#   "best_day": "2026-03-25",
-#   "worst_day": "2026-03-20",
-#   "emotions_distribution": {...},
-#   "topics_distribution": {...}
-# }
-```
+Insights are plain statistics over already-analyzed entries, so they live in the backend,
+not the ML package: `backend/fastapi_server/app/insights/` (`aggregator.py` computes,
+`service.py` loads the user's analyzed entries oldest-first). The ML package only does
+inference (`services/entry_analyzer.py`, `emotion_predictor.py`, `topic_modeler.py`).
 
 ---
 
 ## Integration
 
-### API Endpoint
-
-**File:** `backend/fastapi_server/app/analysis/router.py`
-
-```python
-@router.post("/analyze")
-def analyze_text(request: AnalyzeRequest, current_user = Depends(get_current_user)):
-    result = insights_service.analyze_entry(request.text)
-    return AnalyzeResponse(**result)
-
-@router.get("/insights")
-def get_insights(current_user = Depends(get_current_user), db = Depends(get_db)):
-    entries = journal_repo.get_entries(db, current_user.id)
-    return insights_service.get_mood_trends(entries)
-```
+- `backend/fastapi_server/app/analysis/service.py` (`AnalysisService`) calls
+  `services.entry_analyzer.get_entry_analyzer().analyze(text)` and is the only code that
+  stores analysis results on entries.
+- `backend/fastapi_server/app/insights/router.py` serves `/api/v1/insights/*`; the older
+  `/api/v1/ml/*` insight paths and `/api/v1/journal/insights` are deprecated aliases.
 
 ---
 

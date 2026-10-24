@@ -10,6 +10,7 @@ from app.core.request_id import RequestIdMiddleware
 from app.analysis import router as ml
 from app.auth import router as auth
 from app.journal import router as journal
+from app.insights import router as insights
 
 # Schema is managed by Alembic: `alembic upgrade head` (see docs/SETUP.md)
 
@@ -113,6 +114,9 @@ API_V1_PREFIX = "/api/v1"
 app.include_router(auth.router, prefix=API_V1_PREFIX)
 app.include_router(journal.router, prefix=API_V1_PREFIX)
 app.include_router(ml.router, prefix=API_V1_PREFIX)
+app.include_router(insights.router, prefix=API_V1_PREFIX)
+app.include_router(insights.legacy_ml, prefix=API_V1_PREFIX)
+app.include_router(insights.legacy_journal, prefix=API_V1_PREFIX)
 
 @app.get("/")
 async def root():

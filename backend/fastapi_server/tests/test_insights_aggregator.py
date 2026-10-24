@@ -5,13 +5,9 @@ The aggregator used to cache results under keys like f"trends_{days}_{len(entrie
 so two users with the same entry count were served each other's insights.
 Uses the process-wide singleton, exactly as the API routers do.
 """
-import sys
-import os
 from datetime import datetime, timedelta
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from services.insights_aggregator import get_insights_aggregator
+from app.insights.aggregator import get_insights_aggregator
 
 
 def _entries(mood_score, emotion, topic, n=3):

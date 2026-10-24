@@ -25,6 +25,10 @@ class JournalService:
     def list_for_export(self, db: Session, user: User) -> List[JournalEntry]:
         return self.journal_repo.get_by_user(db, user.id, limit=self.EXPORT_LIMIT)
 
+    def list_analyzed(self, db: Session, user: User) -> List[JournalEntry]:
+        """Analyzed entries, oldest first (insights depend on a stable order)."""
+        return self.journal_repo.get_analyzed_entries(db, user.id)
+
     def get_entry(self, db: Session, user: User, entry_id: int) -> schemas.JournalEntry:
         entry = self.journal_repo.get_by_id_and_user(db, entry_id, user.id)
         if not entry:
@@ -51,37 +55,3 @@ class JournalService:
         if not entry:
             raise EntryNotFound()
         return self.journal_repo.delete(db, entry_id)
-
-    def get_insights(self, db: Session, user: User) -> schemas.MoodInsight:
-        entries = self.journal_repo.get_analyzed_entries(db, user.id)
-        
-        total_entries = len(entries)
-        if total_entries == 0:
-            return schemas.MoodInsight(
-                total_entries=0,
-                average_mood=0.0,
-                mood_trend="No data",
-                entries=[]
-            )
-        
-        average_mood = sum(entry.mood_score for entry in entries) / total_entries
-        
-        # Simple trend calculation
-        if total_entries >= 2:
-            recent_mood = entries[-1].mood_score
-            older_mood = entries[0].mood_score
-            if recent_mood > older_mood:
-                trend = "Improving"
-            elif recent_mood < older_mood:
-                trend = "Declining"
-            else:
-                trend = "Stable"
-        else:
-            trend = "Insufficient data"
-        
-        return schemas.MoodInsight(
-            total_entries=total_entries,
-            average_mood=round(average_mood, 2),
-            mood_trend=trend,
-            entries=entries
-        )

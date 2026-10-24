@@ -1,23 +1,18 @@
-from typing import List, Optional
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from app.auth.models import User
 from app.core.db import get_db
 from app.core.security import get_current_active_user
-from app.core.errors import EntryNotFound
-from app.journal.repository import JournalRepository
+from app.journal.service import JournalService
 
 from app.analysis.service import analysis_service  # also puts ml/ on sys.path
 
-from services.insights_service import get_insights_service
 
 router = APIRouter(prefix="/ml", tags=["machine_learning"])
 
-# Initialize services
-insights_service = get_insights_service()
-journal_repo = JournalRepository()
+journal_service = JournalService()
 
 
 class AnalyzeRequest(BaseModel):
@@ -30,24 +25,6 @@ class AnalyzeResponse(BaseModel):
     mood_score: float
     dominant_topic: str
     topic_confidence: float
-
-
-def _entries_to_dicts(entries) -> List[dict]:
-    """Convert SQLAlchemy entries to dicts for insights service."""
-    return [
-        {
-            "id": e.id,
-            "content": e.content,
-            "mood_score": e.mood_score,
-            "mood_category": e.mood_category,
-            "sentiment_label": e.sentiment_label,
-            "dominant_topic": e.dominant_topic,
-            "emotion_distribution": e.emotion_distribution,
-            "topics_distribution": e.topics_distribution,
-            "created_at": e.created_at
-        }
-        for e in entries
-    ]
 
 
 # --- Per-entry analysis endpoints ---
@@ -68,9 +45,7 @@ def analyze_entry(
     current_user: User = Depends(get_current_active_user)
 ):
     """Manually trigger analysis for a specific entry"""
-    entry = journal_repo.get_by_id_and_user(db, entry_id, current_user.id)
-    if not entry:
-        raise EntryNotFound()
+    entry = journal_service.get_entry(db, current_user, entry_id)  # raises EntryNotFound
     
     result = analysis_service.analyze(db, entry)
 
@@ -98,129 +73,4 @@ def analyze_all_entries(
         "message": f"Analyzed {analyzed_count} entries, {failed_count} failed",
         "analyzed_count": analyzed_count,
         "failed_count": failed_count
-    }
-
-
-# --- Aggregated insights endpoints ---
-
-@router.get("/insights")
-def get_ml_insights(
-    days: int = Query(default=30, ge=1, le=365),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
-):
-    """Get ML-powered mood insights for a period (default: 30 days)"""
-    entries = journal_repo.get_analyzed_entries(db, current_user.id)
-    entries_data = _entries_to_dicts(entries)
-    
-    # Get trends from aggregator
-    trends = insights_service.get_mood_trends(entries_data, days)
-    
-    return {
-        "total_entries": len(entries),
-        "average_mood": trends['average_mood'],
-        "mood_trend": trends['mood_trend'],
-        "mood_volatility": trends['mood_volatility'],
-        "best_day": trends['best_day'],
-        "worst_day": trends['worst_day'],
-        "emotions_distribution": trends['emotions_distribution'],
-        "topics_distribution": trends['topics_distribution'],
-        "period_days": trends['period_days']
-    }
-
-
-@router.get("/daily-insights")
-def get_daily_insights(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
-):
-    """Get daily mood breakdown with emotions and topics per day"""
-    entries = journal_repo.get_analyzed_entries(db, current_user.id)
-    entries_data = _entries_to_dicts(entries)
-    
-    return insights_service.aggregate_daily_emotions(entries_data)
-
-
-@router.get("/streaks")
-def get_streaks(
-    good_threshold: float = Query(default=0.5, ge=0.0, le=1.0),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
-):
-    """Get mood streaks (consecutive good days)"""
-    entries = journal_repo.get_analyzed_entries(db, current_user.id)
-    entries_data = _entries_to_dicts(entries)
-    
-    return insights_service.get_streaks(entries_data, good_threshold)
-
-
-@router.get("/time-of-day")
-def get_time_of_day(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
-):
-    """Get mood patterns by time of day (morning/afternoon/evening/night)"""
-    entries = journal_repo.get_analyzed_entries(db, current_user.id)
-    entries_data = _entries_to_dicts(entries)
-    
-    return insights_service.get_time_of_day_effects(entries_data)
-
-
-@router.get("/weekly-patterns")
-def get_weekly_patterns(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
-):
-    """Get mood patterns by day of week (weekday vs weekend comparison)"""
-    entries = journal_repo.get_analyzed_entries(db, current_user.id)
-    entries_data = _entries_to_dicts(entries)
-    
-    return insights_service.get_weekly_patterns(entries_data)
-
-
-@router.get("/topic-patterns")
-def get_topic_patterns(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
-):
-    """Get topic-emotion correlation patterns.
-    
-    Explains WHY certain emotions are predicted for specific topics:
-    - Groups entries by dominant topic
-    - Shows emotion breakdown per topic
-    - Identifies patterns (e.g., "Topic 19 texts always have high love scores")
-    """
-    entries = journal_repo.get_analyzed_entries(db, current_user.id)
-    entries_data = _entries_to_dicts(entries)
-    
-    return insights_service.get_topic_emotion_patterns(entries_data)
-
-
-@router.get("/entries/{entry_id}/explanation")
-def get_entry_explanation(
-    entry_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
-):
-    """Get explanation for WHY a specific entry got its emotion prediction."""
-    entry = journal_repo.get_by_id_and_user(db, entry_id, current_user.id)
-    if not entry:
-        raise EntryNotFound()
-    
-    # Get all user's entries for pattern context
-    all_entries = journal_repo.get_analyzed_entries(db, current_user.id)
-    all_entries_data = _entries_to_dicts(all_entries)
-    
-    entry_data = {
-        "dominant_topic": entry.dominant_topic,
-        "sentiment_label": entry.sentiment_label
-    }
-    
-    explanation = insights_service.get_entry_explanation(entry_data, all_entries_data)
-    
-    return {
-        "entry_id": entry.id,
-        "emotion": entry.sentiment_label,
-        "dominant_topic": entry.dominant_topic,
-        "explanation": explanation
     }

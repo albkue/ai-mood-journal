@@ -97,15 +97,6 @@ def delete_entry(
     return {"message": "Entry deleted successfully"}
 
 
-@router.get("/insights", response_model=schemas.MoodInsight)
-def get_insights(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
-):
-    """Get mood insights for current user."""
-    return journal_service.get_insights(db, current_user)
-
-
 @router.post("/entries/{entry_id}/retry-analysis")
 def retry_analysis(
     entry_id: int,

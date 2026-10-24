@@ -78,7 +78,6 @@ class InsightsAggregator:
             emotion_dist[emotion] += 1
         
         # Topic distribution
-        texts = [e.get('content', '') for e in scored_entries]
         topic_dist = self._compute_topic_distribution(scored_entries)
         
         # Calculate trend

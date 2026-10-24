@@ -244,8 +244,8 @@ def test_journal_insights_shape(client, make_user):
     assert body["average_mood"] == 0.5
     assert len(body["entries"]) == 2
     assert set(body["entries"][0]) == ENTRY_KEYS
-    # mood_trend compares entries[-1] with entries[0] from an UNORDERED query: not pinned (known gap)
-    assert body["mood_trend"] in {"Improving", "Declining", "Stable"}
+    # 3.4: entries are oldest-first, so newest (sad, 0.2) < oldest (good, 0.8)
+    assert body["mood_trend"] == "Declining"
 
 
 def test_ml_insights_shape(client, make_user):
