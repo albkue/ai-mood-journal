@@ -1,7 +1,7 @@
 # Status
 
 **Feature:** platform-redesign
-**Phase:** Phase 0 signed off (2026-10-23) -> Phase 1 done; gate WAIVED by user 2026-10-23 (CI not yet run on GitHub) -> Phase 2 (Foundations) in progress
+**Phase:** Phase 0 signed off (2026-10-23) -> Phase 1 done; gate WAIVED by user 2026-10-23 (CI not yet run on GitHub) -> Phase 2 (Foundations) tasks done; gate pending user sign-off
 **Updated:** 2026-10-23
 
 ## Artifacts
@@ -31,7 +31,7 @@
 | 2.1 | Alembic baseline, drop create_all | done (branch phase2/alembic-baseline) |
 | 2.2 | Error envelope + domain errors | done (branch phase2/error-envelope); 72 tests |
 | 2.3 | Request-id middleware | done (branch phase2/request-id); 78 tests |
-| 2.4 | JSON logging, remove print(), never log content | todo |
+| 2.4 | JSON logging, remove print(), never log content | done (branch phase2/json-logging); 84 tests |
 
 ## Phase gates (all required before next phase)
 CI green, characterization tests green, staging deploy, smoke test, user sign-off.

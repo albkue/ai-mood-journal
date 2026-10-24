@@ -72,3 +72,10 @@
 - error_response sets the header itself because the Exception handler runs in ServerErrorMiddleware, outside user middleware.
 - CORS: allow + expose X-Request-ID.
 - assert_error now also checks body request_id == response header. 78 passed.
+
+## 2.4 JSON logging (branch phase2/json-logging, commit a50343e)
+- app/core/logging.py: JsonFormatter, setup_logging(LOG_LEVEL), AccessLogMiddleware (inside RequestId, outside rate limiter). uvicorn.access disabled; uvicorn/uvicorn.error propagate to the JSON root handler.
+- user_id: get_current_user sets request.state.user_id (the access log reads scope state, because BaseHTTPMiddleware layers break contextvar propagation upward) and user_id_var (for in-request records).
+- engine hide_parameters=True; journal ML failure logs error_type only.
+- Tests: tests/test_logging.py (6). Mutation-checked: reintroducing str(e) or hide_parameters=False makes 3 tests fail. Suite 84 passed. Verified real uvicorn output is JSON.
+- Debt: ml/services still print() plain-text status/errors (some include exception messages). Moves to ml_service logging in Phase 4.
