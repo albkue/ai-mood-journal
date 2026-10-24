@@ -38,7 +38,7 @@
 |---|---|---|
 | 3.0a | Hotfix: reject refresh tokens on protected routes | done (branch phase3/hotfix-token-type) |
 | 3.0b | Hotfix: rate limiter per-path buckets (+ proxy IP note) | done (branch phase3/hotfix-rate-limiter); 89 tests |
-| 3.1 | Module layout app/{auth,journal,insights,analysis} | todo |
+| 3.1 | Module layout app/{core,auth,journal,analysis,shared} | done (branch phase3/module-layout) |
 | 3.2 | AnalysisService.apply_result/reset (single writer; fixes stale fields) | todo |
 | 3.3 | Single export serializer | todo |
 | 3.4 | Insights aggregator into backend insights module | todo |

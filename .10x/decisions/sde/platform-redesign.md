@@ -91,3 +91,10 @@
 - Buckets: (ip, path) for /auth/login (5) and /auth/register (3); (ip, "*") for everything else (60). Idle-key eviction above 10k keys. Window uses window_seconds (was hard-coded 60).
 - Real client IP behind Traefik needs uvicorn FORWARDED_ALLOW_IPS (documented in docs/SETUP.md; set in Phase 6).
 - Two tests (logging, request_id) had relied on the bug to get a 429; now trigger the register limit directly. Suite 89 passed x2.
+
+## 3.1 Module layout (branch phase3/module-layout)
+- git mv into app/core (db, security, repository), app/auth, app/journal, app/analysis (the /ml router), app/shared. models.py and schemas.py split per module.
+- Deviation: no shims (proposed earlier) - nothing external imports these paths; imports updated directly.
+- app/auth/models.py imports app.journal.models at the bottom so the relationship resolves when auth is imported alone.
+- insights/ module not created yet: lands in 3.4 with the aggregator move. run_ml_analysis still lives in journal/router.py until 3.2.
+- Verified: 89 passed; OpenAPI byte-identical (worktree diff); alembic check clean; configure_mappers with auth-only import OK.
