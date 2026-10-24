@@ -120,3 +120,12 @@
 - No response_models on new insight routes yet (bodies unchanged); typed DTOs can come with 3.5.
 - OpenAPI diff vs 3.3: removed none, added 7, newly deprecated 8, existing parameters unchanged. operationIds of the moved handlers changed (no generated clients use them).
 - Module rule: analysis router now uses JournalService.get_entry; no JournalRepository use outside app/journal.
+
+## 3.5 Request validation (branch phase3/dto-validation)
+- UserCreate only: username Field(3..50, ^[A-Za-z0-9_.-]+$), password min 8 + <= 72 UTF-8 bytes (bcrypt). UserBase/User response model unchanged so legacy usernames never fail serialization. Login/delete-account unvalidated (test proves a pre-existing 'old user'/'abc' account still logs in).
+- Entries: title <= 200, content <= 50,000 via Field (422; was silent truncation). Sanitizing stays in the router so empty/HTML-only content keeps its 400.
+- Deviation from spec: password max is 72 bytes, not 128 chars (bcrypt silently truncates beyond 72 bytes).
+- List: limit Query(1..100), skip >= 0. /ml/analyze text 1..10,000.
+- Removed: username HTML stripping on register (now 422), unused validate_email.
+- Flutter pull-forward (one file): register_screen validators match backend (username rules, 8-char password). flutter analyze clean.
+- Tests: 3 pinned tests updated (html username, 1-char password, limit 1000) + register-limit test usernames lengthened; tests/test_validation.py (boundaries). 117 passed.
