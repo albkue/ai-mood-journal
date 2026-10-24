@@ -12,6 +12,7 @@ from typing import List
 from sqlalchemy.orm import Session
 
 from app.core.db import SessionLocal
+from app.core.errors import AnalysisNotFailed
 from app.core.repository import BaseRepository
 from app.journal.models import JournalEntry
 
@@ -51,6 +52,7 @@ class AnalysisService:
         """Analyze and store. Raises whatever the analyzer raises; nothing is written then."""
         result = self._analyzer().analyze(entry.content)
         self.apply_result(db, entry, result)
+        db.commit()
         return result
 
     def apply_result(self, db: Session, entry: JournalEntry, result: dict) -> JournalEntry:
@@ -63,6 +65,14 @@ class AnalysisService:
             "topics_distribution": result.get("topics_distribution"),
             "analysis_status": "analyzed",
         })
+
+    def prepare_retry(self, db: Session, entry: JournalEntry) -> None:
+        if entry.analysis_status != "failed":
+            raise AnalysisNotFailed()
+        self.reset(db, entry)
+        db.commit()
+
+    # apply_result / reset / mark_failed only flush; callers own the commit.
 
     def reset(self, db: Session, entry: JournalEntry) -> JournalEntry:
         """Clear every analysis field so nothing stale survives a failed re-analysis."""
@@ -104,6 +114,7 @@ class AnalysisService:
         except Exception as e:
             db.rollback()
             self.mark_failed(db, entry)
+            db.commit()
             # Type only: ML exception messages can contain journal text.
             logger.warning("ML analysis failed", extra={"entry_id": entry.id, "error_type": type(e).__name__})
             return False

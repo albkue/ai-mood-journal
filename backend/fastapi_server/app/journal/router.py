@@ -6,7 +6,7 @@ from app.journal import export, schemas
 from app.auth.models import User
 from app.core.db import get_db
 from app.core.security import get_current_active_user
-from app.core.errors import AnalysisNotFailed, BadRequest, EntryNotFound
+from app.core.errors import BadRequest
 from app.analysis.service import analysis_service
 from app.journal.service import JournalService
 
@@ -105,18 +105,10 @@ def retry_analysis(
     current_user: User = Depends(get_current_active_user)
 ):
     """Retry ML analysis for a failed entry."""
-    from app.journal.repository import JournalRepository
-    journal_repo = JournalRepository()
-    entry = journal_repo.get_by_id_and_user(db, entry_id, current_user.id)
-    if not entry:
-        raise EntryNotFound()
-    if entry.analysis_status != "failed":
-        raise AnalysisNotFailed()
-    
-    # Reset to pending and retry
-    analysis_service.reset(db, entry)
+    entry = journal_service.get_entry(db, current_user, entry_id)  # raises EntryNotFound
+    analysis_service.prepare_retry(db, entry)  # raises AnalysisNotFailed
     background_tasks.add_task(analysis_service.run_job, entry_id, current_user.id)
-    
+
     return {"message": "Analysis retry scheduled"}
 
 

@@ -6,6 +6,9 @@ ModelType = TypeVar("ModelType", bound=Base)
 
 
 class BaseRepository(Generic[ModelType]):
+    """Data access only. Writes are flushed (ids/defaults assigned) but never committed:
+    the calling service decides when its unit of work is complete and commits once."""
+
     def __init__(self, model: Type[ModelType]):
         self.model = model
 
@@ -18,21 +21,19 @@ class BaseRepository(Generic[ModelType]):
     def create(self, db: Session, obj_in: dict) -> ModelType:
         db_obj = self.model(**obj_in)
         db.add(db_obj)
-        db.commit()
-        db.refresh(db_obj)
+        db.flush()
         return db_obj
 
     def update(self, db: Session, db_obj: ModelType, obj_in: dict) -> ModelType:
         for field, value in obj_in.items():
             setattr(db_obj, field, value)
-        db.commit()
-        db.refresh(db_obj)
+        db.flush()
         return db_obj
 
     def delete(self, db: Session, id: int) -> bool:
         obj = db.query(self.model).filter(self.model.id == id).first()
         if obj:
             db.delete(obj)
-            db.commit()
+            db.flush()
             return True
         return False

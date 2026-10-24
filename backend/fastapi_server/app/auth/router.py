@@ -6,7 +6,6 @@ from app.auth import schemas
 from app.auth.models import User
 from app.core.db import get_db
 from app.core.security import get_current_active_user
-from app.core.errors import BadRequest, InvalidCredentials
 from app.auth.service import AuthService
 from app.journal import export
 from app.journal.service import JournalService
@@ -80,24 +79,5 @@ def delete_account(
     Permanently delete user account and all associated data.
     Requires password confirmation and typing "DELETE" to confirm.
     """
-    from app.core.security import verify_password
-    
-    # Verify password
-    if not verify_password(request.password, current_user.hashed_password):
-        raise InvalidCredentials("Incorrect password")
-    
-    # Verify confirmation
-    if request.confirm != "DELETE":
-        raise BadRequest('Type "DELETE" to confirm account deletion')
-    
-    # Delete all journal entries
-    from app.journal.models import JournalEntry
-    db.query(JournalEntry).filter(
-        JournalEntry.user_id == current_user.id
-    ).delete()
-    
-    # Delete user
-    db.delete(current_user)
-    db.commit()
-    
+    auth_service.delete_account(db, current_user, request.password, request.confirm)
     return {"message": "Account and all data permanently deleted"}

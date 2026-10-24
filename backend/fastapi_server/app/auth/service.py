@@ -6,7 +6,8 @@ from app.core.security import (
     create_access_token, create_refresh_token,
     verify_token_type, ACCESS_TOKEN_EXPIRE_MINUTES
 )
-from app.core.errors import EmailTaken, InvalidCredentials, InvalidToken, UsernameTaken
+from app.core.errors import BadRequest, EmailTaken, InvalidCredentials, InvalidToken, UsernameTaken
+from app.journal.service import JournalService
 from app.auth.repository import UserRepository
 
 
@@ -31,7 +32,18 @@ class AuthService:
             username=user_data.username,
             hashed_password=hashed_password
         )
+        db.commit()
         return user
+
+    def delete_account(self, db: Session, user, password: str, confirm: str) -> None:
+        """Delete the user and all their entries in one transaction."""
+        if not verify_password(password, user.hashed_password):
+            raise InvalidCredentials("Incorrect password")
+        if confirm != "DELETE":
+            raise BadRequest('Type "DELETE" to confirm account deletion')
+        JournalService().delete_all_for_user(db, user)
+        self.user_repo.delete(db, user.id)
+        db.commit()
 
     def authenticate(self, db: Session, username: str, password: str) -> schemas.Token:
         user = self.user_repo.get_by_username(db, username)
