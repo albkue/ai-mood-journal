@@ -41,7 +41,7 @@
 | 3.1 | Module layout app/{core,auth,journal,analysis,shared} | done (branch phase3/module-layout) |
 | 3.2 | AnalysisService.apply_result/reset (single writer; fixes stale fields) | done (branch phase3/analysis-service); 91 tests |
 | 3.3 | Single export serializer | done (branch phase3/export-serializer); 93 tests |
-| 3.4 | Insights aggregator into backend insights module | todo |
+| 3.4 | Insights aggregator into backend insights module | done (branch phase3/insights-module); 105 backend + 11 ML tests |
 | 3.5 | DTO validators (password/username/content limits, list cap) | todo |
 | 3.6 | Repositories stop committing; services own transactions | todo |
 | 3.7 | Coverage >= 80% on backend/app | todo |

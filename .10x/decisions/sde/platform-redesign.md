@@ -112,3 +112,11 @@
 - JournalService.list_for_export (EXPORT_LIMIT 10_000, unchanged; ponytail note). auth router uses JournalService instead of JournalRepository (module rule).
 - Verified byte-identical output of all 3 exports vs pre-change snapshot (timestamps masked but separator kept). tests/test_export.py added. 93 passed.
 - Known gap kept: exports truncate silently at 10k entries (GDPR export should be complete) -> consider streaming later.
+
+## 3.4 Insights module (branch phase3/insights-module, commit e5c9310)
+- git mv ml/services/insights_aggregator.py -> app/insights/aggregator.py; ml insights_service.py deleted; EntryAnalyzer.analyze_with_explanation (unused) deleted -> ml/ is inference-only (ADR-001).
+- app/insights/{schemas (MoodInsight moved here), service, router}. Canonical /insights/*; legacy /ml/* insight paths + /journal/insights are stacked-decorator aliases on deprecated routers with a `Deprecation: true` header dependency.
+- JournalRepository.get_analyzed_entries orders by (created_at, id) -> deterministic trends on both endpoints (known gap closed, characterization test pinned to "Declining").
+- No response_models on new insight routes yet (bodies unchanged); typed DTOs can come with 3.5.
+- OpenAPI diff vs 3.3: removed none, added 7, newly deprecated 8, existing parameters unchanged. operationIds of the moved handlers changed (no generated clients use them).
+- Module rule: analysis router now uses JournalService.get_entry; no JournalRepository use outside app/journal.
