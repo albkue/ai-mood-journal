@@ -86,3 +86,34 @@ def test_formatter_emits_single_line_json_with_extras():
     assert "\n" not in out
     data = json.loads(out)
     assert (data["msg"], data["entry_id"], data["level"]) == ("hi there", 7, "INFO")
+
+
+def test_exception_messages_are_never_logged(caplog):
+    try:
+        try:
+            raise ValueError(f"inner {SECRET_TEXT}")
+        except ValueError as inner:
+            raise RuntimeError(f"outer {SECRET_TEXT}") from inner
+    except RuntimeError:
+        with caplog.at_level(logging.ERROR):
+            logging.getLogger("test").exception("analysis crashed")
+    out = _all_output(caplog)
+    assert SECRET_TEXT not in out
+    line = _lines(caplog)[-1]
+    assert line["exc_type"] == "RuntimeError"
+    assert "ValueError (message omitted)" in line["exc"]
+    assert "test_logging.py" in line["exc"]  # frames are kept
+
+
+def test_sync_ml_route_failure_does_not_log_text(make_user, fake_analyzer, caplog, monkeypatch):
+    _, h = make_user()
+
+    def leaky(text):
+        raise RuntimeError(f"model choked on: {text}")
+
+    monkeypatch.setattr(fake_analyzer, "analyze", leaky)
+    with caplog.at_level(logging.DEBUG), TestClient(app, raise_server_exceptions=False) as c:
+        r = c.post("/api/v1/ml/analyze", json={"text": SECRET_TEXT}, headers=h)
+    assert r.status_code == 500
+    assert any(l.get("exc_type") == "RuntimeError" for l in _lines(caplog))
+    assert SECRET_TEXT not in _all_output(caplog)

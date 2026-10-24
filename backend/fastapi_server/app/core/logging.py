@@ -10,6 +10,7 @@ import json
 import logging
 import sys
 import time
+import traceback
 from contextvars import ContextVar
 from datetime import datetime, timezone
 
@@ -36,10 +37,22 @@ class JsonFormatter(logging.Formatter):
         for key, value in vars(record).items():
             if key not in _STANDARD_ATTRS and key not in entry:
                 entry[key] = value
-        if record.exc_info:
+        if record.exc_info and record.exc_info[1] is not None:
             entry["exc_type"] = record.exc_info[0].__name__
-            entry["exc"] = self.formatException(record.exc_info)
+            entry["exc"] = _traceback_without_messages(record.exc_info[1])
         return json.dumps(entry, default=str)
+
+
+def _traceback_without_messages(exc: BaseException, max_chain: int = 5) -> str:
+    """Stack frames and exception types only. Messages are dropped because ML/DB errors
+    can embed user text; record.getMessage() and extras are the place for safe context."""
+    parts, seen = [], set()
+    while exc is not None and id(exc) not in seen and len(parts) < max_chain:
+        seen.add(id(exc))
+        frames = "".join(traceback.format_tb(exc.__traceback__))
+        parts.append(f"{type(exc).__name__} (message omitted)\n{frames}")
+        exc = exc.__cause__ or exc.__context__
+    return "\n-- caused by --\n".join(parts)
 
 
 def setup_logging(level: str = "INFO") -> None:
