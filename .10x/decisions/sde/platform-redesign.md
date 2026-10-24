@@ -129,3 +129,9 @@
 - Removed: username HTML stripping on register (now 422), unused validate_email.
 - Flutter pull-forward (one file): register_screen validators match backend (username rules, 8-char password). flutter analyze clean.
 - Tests: 3 pinned tests updated (html username, 1-char password, limit 1000) + register-limit test usernames lengthened; tests/test_validation.py (boundaries). 117 passed.
+
+## 3.6 Service-owned transactions (branch phase3/service-transactions)
+- BaseRepository create/update/delete -> flush only. Commits exist only in AuthService (register, delete_account), JournalService (create, update, delete) and AnalysisService (analyze, prepare_retry, failure path).
+- Correction to an earlier claim: account deletion was already a single commit; the real split-commit bug was update content+title (2 commits).
+- AuthService.delete_account and AnalysisService.prepare_retry absorb logic that lived in routers. JournalService.delete_all_for_user flushes only.
+- Tests: tests/test_transactions.py (8). Commit counting via get_db override + after_commit listener; update and repository tests fail on the old code. 125 passed x2.
