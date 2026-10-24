@@ -79,3 +79,4 @@
 - engine hide_parameters=True; journal ML failure logs error_type only.
 - Tests: tests/test_logging.py (6). Mutation-checked: reintroducing str(e) or hide_parameters=False makes 3 tests fail. Suite 84 passed. Verified real uvicorn output is JSON.
 - Debt: ml/services still print() plain-text status/errors (some include exception messages). Moves to ml_service logging in Phase 4.
+- 2.4 follow-up (automated security review): JsonFormatter drops exception messages from tracebacks (types + frames only, chained causes included). +2 tests, both fail on the old formatter. Suite 86 passed.

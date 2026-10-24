@@ -8,3 +8,4 @@
 - [FOUND 1.2] HIGH (availability) rate limiter counts all paths per IP against the current path's limit; behind proxy, 3 requests site-wide block all registration.
 - [FIXED 2.4] SQLAlchemy errors echoed bound parameters (journal text) into tracebacks; engine now hide_parameters=True, test enforced.
 - [FIXED 2.3] X-Request-ID validated against ^[A-Za-z0-9._-]{1,64}$ (no log injection).
+- [FIXED 2.4b] Logged tracebacks included exception messages (could embed journal text via ML/DB errors); formatter now emits types + frames only. Found by automated review.
