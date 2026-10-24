@@ -66,3 +66,9 @@
 - HTTPBearer missing header stays 403 code "forbidden" (pinned; revisit with auth fixes).
 - Tests: assert_error helper in conftest; characterization tests updated only for envelope/409; new tests/test_errors.py (404, 405, 413, 500 hides internals). 72 passed.
 - Note for 2.4: uvicorn/ServerErrorMiddleware still prints tracebacks with exception messages; ensure logging config never includes request bodies.
+
+## 2.3 Request ID (branch phase2/request-id)
+- app/core/request_id.py RequestIdMiddleware (pure ASGI, added last = outermost). Client X-Request-ID reused only if ^[A-Za-z0-9._-]{1,64}$, else uuid4 hex. Stored in scope state + `request_id_var` ContextVar (for 2.4 log records).
+- error_response sets the header itself because the Exception handler runs in ServerErrorMiddleware, outside user middleware.
+- CORS: allow + expose X-Request-ID.
+- assert_error now also checks body request_id == response header. 78 passed.
