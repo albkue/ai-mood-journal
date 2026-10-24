@@ -2,6 +2,7 @@ from typing import List
 from sqlalchemy.orm import Session
 from app.journal import schemas
 from app.auth.models import User
+from app.journal.models import JournalEntry
 from app.core.errors import EntryNotFound
 from app.analysis.service import analysis_service
 from app.journal.repository import JournalRepository
@@ -17,6 +18,12 @@ class JournalService:
 
     def get_entries(self, db: Session, user: User, skip: int = 0, limit: int = 100) -> List[schemas.JournalEntry]:
         return self.journal_repo.get_by_user(db, user.id, skip, limit)
+
+    # ponytail: exports silently stop at 10k entries (unchanged behaviour); stream if users get there.
+    EXPORT_LIMIT = 10_000
+
+    def list_for_export(self, db: Session, user: User) -> List[JournalEntry]:
+        return self.journal_repo.get_by_user(db, user.id, limit=self.EXPORT_LIMIT)
 
     def get_entry(self, db: Session, user: User, entry_id: int) -> schemas.JournalEntry:
         entry = self.journal_repo.get_by_id_and_user(db, entry_id, user.id)

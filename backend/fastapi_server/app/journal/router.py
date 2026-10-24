@@ -2,17 +2,13 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, BackgroundTasks, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
-from app.journal import schemas
+from app.journal import export, schemas
 from app.auth.models import User
 from app.core.db import get_db
 from app.core.security import get_current_active_user
 from app.core.errors import AnalysisNotFailed, BadRequest, EntryNotFound
 from app.analysis.service import analysis_service
 from app.journal.service import JournalService
-import io
-import csv
-import json
-from datetime import datetime
 
 router = APIRouter(prefix="/journal", tags=["journal"])
 journal_service = JournalService()
@@ -139,35 +135,9 @@ def export_entries_json(
     current_user: User = Depends(get_current_active_user)
 ):
     """Export all journal entries as JSON file."""
-    from app.journal.repository import JournalRepository
-    journal_repo = JournalRepository()
-    entries = journal_repo.get_by_user(db, current_user.id, limit=10000)
-    
-    export_data = {
-        "user_id": current_user.id,
-        "username": current_user.username,
-        "entries": [
-            {
-                "id": e.id,
-                "title": e.title,
-                "content": e.content,
-                "mood_score": e.mood_score,
-                "mood_category": e.mood_category,
-                "emotion": e.sentiment_label,
-                "dominant_topic": e.dominant_topic,
-                "emotion_distribution": e.emotion_distribution,
-                "topics_distribution": e.topics_distribution,
-                "created_at": str(e.created_at),
-                "updated_at": str(e.updated_at)
-            }
-            for e in entries
-        ],
-        "exported_at": str(datetime.utcnow()),
-        "total": len(entries)
-    }
-    
+    entries = journal_service.list_for_export(db, current_user)
     return JSONResponse(
-        content=export_data,
+        content=export.entries_json_export(current_user, entries),
         media_type="application/json",
         headers={"Content-Disposition": "attachment; filename=journal_entries.json"}
     )
@@ -179,23 +149,9 @@ def export_entries_csv(
     current_user: User = Depends(get_current_active_user)
 ):
     """Export all journal entries as CSV file."""
-    from app.journal.repository import JournalRepository
-    journal_repo = JournalRepository()
-    entries = journal_repo.get_by_user(db, current_user.id, limit=10000)
-    
-    output = io.StringIO()
-    writer = csv.writer(output)
-    writer.writerow(["id", "title", "content", "mood_score", "mood_category", "emotion", "dominant_topic", "created_at", "updated_at"])
-    
-    for e in entries:
-        writer.writerow([
-            e.id, e.title, e.content, e.mood_score, e.mood_category,
-            e.sentiment_label, e.dominant_topic, e.created_at, e.updated_at
-        ])
-    
-    output.seek(0)
+    entries = journal_service.list_for_export(db, current_user)
     return StreamingResponse(
-        iter([output.getvalue()]),
+        iter([export.entries_csv(entries)]),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=journal_entries.csv"}
     )

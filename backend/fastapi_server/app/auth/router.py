@@ -2,16 +2,18 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from datetime import datetime
 from app.auth import schemas
 from app.auth.models import User
 from app.core.db import get_db
 from app.core.security import get_current_active_user
 from app.core.errors import BadRequest, InvalidCredentials
 from app.auth.service import AuthService
+from app.journal import export
+from app.journal.service import JournalService
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 auth_service = AuthService()
+journal_service = JournalService()
 
 
 class LoginRequest(BaseModel):
@@ -61,40 +63,9 @@ def export_user_data(
     Export all user data as JSON (GDPR right to data portability).
     Returns user profile + all journal entries.
     """
-    from app.journal.repository import JournalRepository
-    journal_repo = JournalRepository()
-    entries = journal_repo.get_by_user(db, current_user.id, limit=10000)
-    
-    export = {
-        "user": {
-            "id": current_user.id,
-            "email": current_user.email,
-            "username": current_user.username,
-            "created_at": str(current_user.created_at)
-        },
-        "journal_entries": [
-            {
-                "id": e.id,
-                "title": e.title,
-                "content": e.content,
-                "mood_score": e.mood_score,
-                "mood_category": e.mood_category,
-                "sentiment_label": e.sentiment_label,
-                "dominant_topic": e.dominant_topic,
-                "emotion_distribution": e.emotion_distribution,
-                "topics_distribution": e.topics_distribution,
-                "analysis_status": e.analysis_status,
-                "created_at": str(e.created_at),
-                "updated_at": str(e.updated_at)
-            }
-            for e in entries
-        ],
-        "exported_at": str(datetime.utcnow()),
-        "total_entries": len(entries)
-    }
-    
+    entries = journal_service.list_for_export(db, current_user)
     return JSONResponse(
-        content=export,
+        content=export.account_export(current_user, entries),
         media_type="application/json",
         headers={"Content-Disposition": "attachment; filename=mood_journal_export.json"}
     )
