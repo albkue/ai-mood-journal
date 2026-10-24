@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.config import get_settings
 from app.core.errors import error_response, register_error_handlers
+from app.core.request_id import RequestIdMiddleware
 from app.routers import auth, journal, ml
 
 # Schema is managed by Alembic: `alembic upgrade head` (see docs/SETUP.md)
@@ -24,7 +25,8 @@ app.add_middleware(
     allow_origins=get_settings().cors_origins_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
 )
 
 
@@ -88,6 +90,8 @@ class InputSanitizationMiddleware(BaseHTTPMiddleware):
 
 
 app.add_middleware(InputSanitizationMiddleware)
+# Added last = outermost: every response, including 429/413, carries X-Request-ID
+app.add_middleware(RequestIdMiddleware)
 
 # Include routers with API versioning
 API_V1_PREFIX = "/api/v1"

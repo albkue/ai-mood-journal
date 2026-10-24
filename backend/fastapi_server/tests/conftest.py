@@ -138,3 +138,4 @@ def assert_error(r, status: int, code: str, detail: str):
     assert set(body) == {"detail", "code", "request_id", "errors"}, body
     assert (body["code"], body["detail"]) == (code, detail)
     assert isinstance(body["errors"], list)
+    assert body["request_id"] and body["request_id"] == r.headers["x-request-id"]

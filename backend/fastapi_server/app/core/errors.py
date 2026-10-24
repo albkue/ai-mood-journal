@@ -14,6 +14,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core.request_id import HEADER as REQUEST_ID_HEADER
+
 logger = logging.getLogger(__name__)
 
 STATUS_CODES = {
@@ -72,12 +74,17 @@ class AnalysisNotFailed(AppError):
 
 def error_response(request: Request, status_code: int, code: str, detail: str,
                    errors: list = None, headers: dict = None) -> JSONResponse:
+    request_id = getattr(request.state, "request_id", None)
+    headers = dict(headers or {})
+    if request_id:
+        # Unhandled-error responses are built outside RequestIdMiddleware, so set it here too.
+        headers[REQUEST_ID_HEADER] = request_id
     return JSONResponse(
         status_code=status_code,
         content={
             "detail": detail,
             "code": code,
-            "request_id": getattr(request.state, "request_id", None),
+            "request_id": request_id,
             "errors": errors or [],
         },
         headers=headers,
