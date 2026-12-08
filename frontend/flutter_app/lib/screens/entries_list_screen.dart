@@ -1,278 +1,333 @@
 import 'package:flutter/material.dart';
-import '../services/api_service.dart';
-import 'dart:convert';
+import 'package:provider/provider.dart';
+import '../core/api_error.dart';
+import '../core/topic_labels.dart';
+import '../models/journal_entry.dart';
+import '../services/journal_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/state_views.dart';
+import 'entry_detail_screen.dart';
 
 class EntriesListScreen extends StatefulWidget {
-  const EntriesListScreen({super.key});
+  final ValueNotifier<int>? refreshTrigger;
+
+  const EntriesListScreen({super.key, this.refreshTrigger});
 
   @override
   State<EntriesListScreen> createState() => _EntriesListScreenState();
 }
 
 class _EntriesListScreenState extends State<EntriesListScreen> {
-  List<Map<String, dynamic>> _entries = [];
+  final TextEditingController _searchController = TextEditingController();
+  List<JournalEntry> _entries = const [];
   bool _isLoading = true;
+  String? _error;
+  String _statusFilter = 'all';
 
   @override
   void initState() {
     super.initState();
-    _loadEntries();
+    widget.refreshTrigger?.addListener(_loadEntries);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadEntries());
+  }
+
+  @override
+  void dispose() {
+    widget.refreshTrigger?.removeListener(_loadEntries);
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadEntries() async {
+    if (!mounted) return;
+    setState(() {
+      if (_entries.isEmpty) _isLoading = true;
+      _error = null;
+    });
+
     try {
-      final response = await ApiService.get('/journal/entries');
-      if (response.statusCode == 200) {
-        final List data = jsonDecode(response.body);
-        setState(() {
-          _entries = data.cast<Map<String, dynamic>>();
-          _isLoading = false;
-        });
-      } else {
-        setState(() => _isLoading = false);
+      final repo = Provider.of<JournalRepository>(context, listen: false);
+      final data = await repo.listEntries();
+      if (!mounted) return;
+      setState(() {
+        _entries = data;
+        _isLoading = false;
+      });
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.detail;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Unable to load your entries. Check your connection and try again.';
+        _isLoading = false;
+      });
+    }
+  }
+
+  List<JournalEntry> get _filteredEntries {
+    final query = _searchController.text.trim().toLowerCase();
+    return _entries.where((entry) {
+      if (_statusFilter != 'all' && entry.analysisStatus != _statusFilter) {
+        return false;
       }
-    } catch (e) {
-      setState(() => _isLoading = false);
-    }
-  }
-
-  Color _getStatusColor(String status) {
-    switch (status) {
-      case 'analyzed':
-        return Colors.green;
-      case 'pending':
-        return Colors.orange;
-      case 'failed':
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
-  }
-
-  IconData _getStatusIcon(String status) {
-    switch (status) {
-      case 'analyzed':
-        return Icons.check_circle;
-      case 'pending':
-        return Icons.hourglass_top;
-      case 'failed':
-        return Icons.error;
-      default:
-        return Icons.help;
-    }
-  }
-
-  String _formatDate(String dateStr) {
-    try {
-      final date = DateTime.parse(dateStr);
-      return '${date.day}/${date.month}/${date.year}';
-    } catch (e) {
-      return dateStr;
-    }
-  }
-
-  /// Map raw LDA topic names to human-readable labels
-  String _getReadableTopic(String rawTopic) {
-    const Map<String, String> topicLabels = {
-      'topic_0_good': 'Positivity & Growth',
-      'topic_1_thank': 'Gratitude',
-      'topic_2_like': 'Preferences & Likes',
-      'topic_3_look': 'Appearance & Opinion',
-      'topic_4_problem': 'Problem Solving',
-      'topic_5_youre': 'Relationships',
-      'topic_6_sorry': 'Apology & Regret',
-      'topic_7_time': 'Time & Persistence',
-      'topic_8_much': 'Intentions & Play',
-      'topic_9_name': 'Identity & Judgment',
-      'topic_10_well': 'Work & Achievement',
-      'topic_11_day': 'Daily Life & Friends',
-      'topic_12_dont': 'Desires & Boundaries',
-      'topic_13_one': 'Self Improvement',
-      'topic_14_people': 'Social Thoughts',
-      'topic_15_long': 'Media & Curiosity',
-      'topic_16_said': 'Communication',
-      'topic_17_thanks': 'Appreciation',
-      'topic_18_thats': 'Agreement',
-      'topic_19_love': 'Love & Affection',
-    };
-    return topicLabels[rawTopic] ??
-        rawTopic.replaceAll('topic_', '').replaceAll('_', ' ');
-  }
-
-  /// Build emotion chips from distribution map, showing top 3
-  List<Widget> _buildEmotionChips(Map<String, dynamic> distribution) {
-    final sorted = distribution.entries.toList()
-      ..sort((a, b) => (b.value as num).compareTo(a.value as num));
-    final top3 = sorted.take(3);
-
-    return top3.map((entry) {
-      final pct = ((entry.value as num) * 100).toStringAsFixed(0);
-      return Chip(
-        label: Text(
-          '${entry.key} ${pct}%',
-          style: const TextStyle(fontSize: 11),
-        ),
-        backgroundColor: Colors.purple[50],
-      );
+      if (query.isEmpty) return true;
+      return entry.title.toLowerCase().contains(query) ||
+          entry.content.toLowerCase().contains(query) ||
+          (entry.sentimentLabel?.toLowerCase().contains(query) ?? false);
     }).toList();
+  }
+
+  String _formatDate(DateTime date) {
+    final local = date.toLocal();
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${months[local.month - 1]} ${local.day}, ${local.year}';
+  }
+
+  Future<void> _openEntry(JournalEntry entry) async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => EntryDetailScreen(entry: entry)),
+    );
+    if (mounted) {
+      await _loadEntries();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (_entries.isEmpty) {
       return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.book, size: 64, color: Colors.grey),
-            const SizedBox(height: 16),
-            const Text(
-              'No entries yet',
-              style: TextStyle(fontSize: 18, color: Colors.grey),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Start writing your first journal entry!',
-              style: TextStyle(color: Colors.grey),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _loadEntries,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Refresh'),
-            ),
-          ],
+        child: Semantics(
+          label: 'Loading journal entries',
+          child: const CircularProgressIndicator(),
         ),
       );
     }
 
+    if (_error != null && _entries.isEmpty) {
+      return ErrorStateView(
+        title: 'Could not load entries',
+        message: _error!,
+        onRetry: _loadEntries,
+      );
+    }
+
+    if (_entries.isEmpty) {
+      return EmptyStateView(
+        icon: Icons.auto_stories_outlined,
+        title: 'No entries yet',
+        subtitle:
+            'Your reflections will appear here once you write your first journal entry.',
+        actionLabel: 'Refresh',
+        onAction: _loadEntries,
+      );
+    }
+
+    final filtered = _filteredEntries;
+
     return RefreshIndicator(
       onRefresh: _loadEntries,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: _entries.length,
-        itemBuilder: (context, index) {
-          final entry = _entries[index];
-          final status = entry['analysis_status'] ?? 'pending';
-          final moodScore = entry['mood_score'];
-          final topic = entry['dominant_topic'];
-
-          return Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Column(
+              children: [
+                if (_error != null) ...[
+                  InlineErrorBanner(
+                    message: _error!,
+                    onDismiss: () => setState(() => _error = null),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                TextField(
+                  controller: _searchController,
+                  onChanged: (_) => setState(() {}),
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: 'Search entries or emotions...',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() {});
+                            },
+                            icon: const Icon(Icons.close),
+                            tooltip: 'Clear search',
+                          )
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
                     children: [
-                      Expanded(
-                        child: Text(
-                          entry['title'] ?? 'Untitled',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ),
-                      // Analysis status badge
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _getStatusColor(status).withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _getStatusIcon(status),
-                              size: 14,
-                              color: _getStatusColor(status),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              status,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: _getStatusColor(status),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      _buildFilterChip('all', 'All (${_entries.length})'),
+                      const SizedBox(width: 8),
+                      _buildFilterChip('analyzed', 'Analyzed'),
+                      const SizedBox(width: 8),
+                      _buildFilterChip('pending', 'Pending'),
+                      const SizedBox(width: 8),
+                      _buildFilterChip('failed', 'Failed'),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    entry['content'] != null && entry['content'].length > 100
-                        ? '${entry['content'].substring(0, 100)}...'
-                        : entry['content'] ?? '',
-                    style: const TextStyle(color: Colors.black87),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: filtered.isEmpty
+                ? EmptyStateView(
+                    icon: Icons.filter_list_off,
+                    title: 'No matching entries',
+                    subtitle: 'Try clearing your search or status filter.',
+                    actionLabel: 'Clear filters',
+                    onAction: () {
+                      _searchController.clear();
+                      setState(() => _statusFilter = 'all');
+                    },
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      return _buildEntryCard(context, filtered[index]);
+                    },
                   ),
-                  const SizedBox(height: 8),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChip(String value, String label) {
+    final selected = _statusFilter == value;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => setState(() => _statusFilter = value),
+      selectedColor: AppColors.primarySoft,
+      labelStyle: TextStyle(
+        color: selected ? AppColors.primary : AppColors.inkSecondary,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        fontSize: 13,
+      ),
+      side: BorderSide(
+        color: selected ? AppColors.primary : AppColors.border,
+      ),
+    );
+  }
+
+  Widget _buildEntryCard(BuildContext context, JournalEntry entry) {
+    final textTheme = Theme.of(context).textTheme;
+    final title = entry.title.isEmpty ? 'Untitled entry' : entry.title;
+    final preview = entry.content.length > 130
+        ? '${entry.content.substring(0, 130)}...'
+        : entry.content;
+
+    final topEmotions = entry.emotionDistribution == null
+        ? const <MapEntry<String, double>>[]
+        : (entry.emotionDistribution!.entries.toList()
+              ..sort((a, b) => b.value.compareTo(a.value)))
+            .take(2)
+            .toList();
+
+    return Semantics(
+      button: true,
+      label:
+          '$title, ${_formatDate(entry.createdAt)}, status ${entry.analysisStatus}. Double tap to open.',
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _openEntry(entry),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: textTheme.titleMedium,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _formatDate(entry.createdAt),
+                            style: textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    StatusBadge(status: entry.analysisStatus),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  preview,
+                  style: textTheme.bodyMedium,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (entry.moodScore != null ||
+                    topEmotions.isNotEmpty ||
+                    entry.dominantTopic != null) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          _formatDate(entry['created_at'] ?? ''),
-                          style: const TextStyle(
-                            color: Colors.grey,
-                            fontSize: 12,
-                          ),
+                      if (entry.moodScore != null)
+                        EditorialTag(
+                          label:
+                              '${TopicLabels.formatMoodCategory(entry.moodCategory, entry.moodScore)} · ${entry.moodScore!.toStringAsFixed(1)}',
+                          backgroundColor: entry.moodScore! >= 0.5
+                              ? AppColors.successBg
+                              : AppColors.warningBg,
+                          foregroundColor: entry.moodScore! >= 0.5
+                              ? AppColors.successFg
+                              : AppColors.warningFg,
+                          icon: Icons.mood_outlined,
+                          semanticsLabel:
+                              'Mood ${TopicLabels.formatMoodCategory(entry.moodCategory, entry.moodScore)}, score ${entry.moodScore!.toStringAsFixed(1)}',
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: Wrap(
-                            spacing: 4,
-                            runSpacing: 4,
-                            alignment: WrapAlignment.start,
-                            crossAxisAlignment: WrapCrossAlignment.start,
-                            children: [
-                              if (moodScore != null)
-                                Chip(
-                                  label: Text(moodScore.toStringAsFixed(1)),
-                                  backgroundColor: moodScore > 0.5
-                                      ? Colors.green[100]
-                                      : Colors.orange[100],
-                                ),
-                              // Show top 3 emotions from distribution
-                              if (entry['emotion_distribution'] != null)
-                                ..._buildEmotionChips(
-                                  entry['emotion_distribution']
-                                      as Map<String, dynamic>,
-                                ),
-                              if (topic != null)
-                                Chip(
-                                  label: Text(
-                                    _getReadableTopic(topic),
-                                    style: const TextStyle(fontSize: 11),
-                                  ),
-                                  backgroundColor: Colors.blue[50],
-                                ),
-                            ],
-                          ),
+                      for (final e in topEmotions)
+                        EditorialTag(
+                          label:
+                              '${TopicLabels.formatEmotion(e.key)} ${(e.value * 100).toStringAsFixed(0)}%',
+                          backgroundColor: AppColors.emotionBg,
+                          foregroundColor: AppColors.emotionFg,
                         ),
-                      ),
+                      if (entry.dominantTopic != null)
+                        EditorialTag(
+                          label: TopicLabels.formatTopic(entry.dominantTopic!),
+                          backgroundColor: AppColors.infoBg,
+                          foregroundColor: AppColors.infoFg,
+                        ),
                     ],
                   ),
                 ],
-              ),
+              ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }

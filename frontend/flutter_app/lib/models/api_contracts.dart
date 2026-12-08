@@ -1,5 +1,5 @@
-/// API contract models for requests
-/// Mirrors backend: schemas.*Create and router-specific request models
+// API contract models for requests
+// Mirrors backend: schemas.*Create and router-specific request models
 
 /// Mirrors backend: schemas.JournalEntryCreate
 class JournalEntryCreate {

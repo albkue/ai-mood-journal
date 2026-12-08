@@ -6,6 +6,7 @@ import '../core/config.dart';
 
 class ApiService {
   static const String baseUrl = AppConfig.apiBaseUrl;
+  static const Duration requestTimeout = Duration(seconds: 15);
 
   static ApiError parseError(http.Response response) =>
       ApiError.fromResponse(response);
@@ -25,20 +26,18 @@ class ApiService {
 
   static Future<http.Response> get(String endpoint) async {
     final headers = await _getHeaders();
-    var response = await http.get(
-      Uri.parse('$baseUrl$endpoint'),
-      headers: headers,
-    );
+    var response = await http
+        .get(Uri.parse('$baseUrl$endpoint'), headers: headers)
+        .timeout(requestTimeout);
 
     // Handle token refresh on 401
     if (response.statusCode == 401) {
       final refreshed = await _tryRefreshToken();
       if (refreshed) {
         final newHeaders = await _getHeaders();
-        response = await http.get(
-          Uri.parse('$baseUrl$endpoint'),
-          headers: newHeaders,
-        );
+        response = await http
+            .get(Uri.parse('$baseUrl$endpoint'), headers: newHeaders)
+            .timeout(requestTimeout);
       }
     }
 
@@ -50,11 +49,13 @@ class ApiService {
     Map<String, dynamic> body,
   ) async {
     final headers = await _getHeaders();
-    var response = await http.post(
-      Uri.parse('$baseUrl$endpoint'),
-      headers: headers,
-      body: jsonEncode(body),
-    );
+    var response = await http
+        .post(
+          Uri.parse('$baseUrl$endpoint'),
+          headers: headers,
+          body: jsonEncode(body),
+        )
+        .timeout(requestTimeout);
 
     // Handle token refresh on 401 (except for login/refresh endpoints)
     if (response.statusCode == 401 &&
@@ -63,11 +64,13 @@ class ApiService {
       final refreshed = await _tryRefreshToken();
       if (refreshed) {
         final newHeaders = await _getHeaders();
-        response = await http.post(
-          Uri.parse('$baseUrl$endpoint'),
-          headers: newHeaders,
-          body: jsonEncode(body),
-        );
+        response = await http
+            .post(
+              Uri.parse('$baseUrl$endpoint'),
+              headers: newHeaders,
+              body: jsonEncode(body),
+            )
+            .timeout(requestTimeout);
       }
     }
 
@@ -79,21 +82,25 @@ class ApiService {
     Map<String, dynamic> body,
   ) async {
     final headers = await _getHeaders();
-    var response = await http.put(
-      Uri.parse('$baseUrl$endpoint'),
-      headers: headers,
-      body: jsonEncode(body),
-    );
+    var response = await http
+        .put(
+          Uri.parse('$baseUrl$endpoint'),
+          headers: headers,
+          body: jsonEncode(body),
+        )
+        .timeout(requestTimeout);
 
     if (response.statusCode == 401) {
       final refreshed = await _tryRefreshToken();
       if (refreshed) {
         final newHeaders = await _getHeaders();
-        response = await http.put(
-          Uri.parse('$baseUrl$endpoint'),
-          headers: newHeaders,
-          body: jsonEncode(body),
-        );
+        response = await http
+            .put(
+              Uri.parse('$baseUrl$endpoint'),
+              headers: newHeaders,
+              body: jsonEncode(body),
+            )
+            .timeout(requestTimeout);
       }
     }
 
@@ -102,19 +109,17 @@ class ApiService {
 
   static Future<http.Response> delete(String endpoint) async {
     final headers = await _getHeaders();
-    var response = await http.delete(
-      Uri.parse('$baseUrl$endpoint'),
-      headers: headers,
-    );
+    var response = await http
+        .delete(Uri.parse('$baseUrl$endpoint'), headers: headers)
+        .timeout(requestTimeout);
 
     if (response.statusCode == 401) {
       final refreshed = await _tryRefreshToken();
       if (refreshed) {
         final newHeaders = await _getHeaders();
-        response = await http.delete(
-          Uri.parse('$baseUrl$endpoint'),
-          headers: newHeaders,
-        );
+        response = await http
+            .delete(Uri.parse('$baseUrl$endpoint'), headers: newHeaders)
+            .timeout(requestTimeout);
       }
     }
 
@@ -128,11 +133,13 @@ class ApiService {
     if (refreshToken == null) return false;
 
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/auth/refresh'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'refresh_token': refreshToken}),
-      );
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/auth/refresh'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'refresh_token': refreshToken}),
+          )
+          .timeout(requestTimeout);
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);

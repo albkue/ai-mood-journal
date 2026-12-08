@@ -1,189 +1,420 @@
-import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
-import '../services/api_service.dart';
-import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../core/api_error.dart';
+import '../core/topic_labels.dart';
+import '../models/insights.dart';
+import '../services/insights_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/state_views.dart';
 
 class InsightsScreen extends StatefulWidget {
-  const InsightsScreen({super.key});
+  final ValueNotifier<int>? refreshTrigger;
+
+  const InsightsScreen({super.key, this.refreshTrigger});
 
   @override
   State<InsightsScreen> createState() => _InsightsScreenState();
 }
 
 class _InsightsScreenState extends State<InsightsScreen> {
+  MoodTrends? _summary;
+  List<DailyInsight> _dailyInsights = const [];
   bool _isLoading = true;
-  int _totalEntries = 0;
-  double _averageMood = 0.0;
-  String _moodTrend = 'No data';
-  List<Map<String, dynamic>> _dailyInsights = [];
-  Map<String, int> _emotionsDist = {};
-  Map<String, double> _topicsDist = {};
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _loadInsights();
+    widget.refreshTrigger?.addListener(_loadAll);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
   }
 
-  Future<void> _loadInsights() async {
+  @override
+  void dispose() {
+    widget.refreshTrigger?.removeListener(_loadAll);
+    super.dispose();
+  }
+
+  Future<void> _loadAll() async {
+    if (!mounted) return;
+    setState(() {
+      if (_summary == null) _isLoading = true;
+      _error = null;
+    });
+
     try {
-      final response = await ApiService.get('/insights/summary');
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        setState(() {
-          _totalEntries = data['total_entries'] ?? 0;
-          _averageMood = (data['average_mood'] ?? 0.0).toDouble();
-          _moodTrend = data['mood_trend'] ?? 'No data';
-          _emotionsDist = Map<String, int>.from(data['emotions_distribution'] ?? {});
-          _topicsDist = Map<String, double>.from(data['topics_distribution'] ?? {});
-          _isLoading = false;
-        });
-      } else {
-        setState(() => _isLoading = false);
-      }
-    } catch (e) {
-      setState(() => _isLoading = false);
+      final repo = Provider.of<InsightsRepository>(context, listen: false);
+      final results = await Future.wait<dynamic>([
+        repo.getSummary(days: 30),
+        repo.getDailyInsights(),
+      ]);
+      if (!mounted) return;
+      final summary = results[0] as MoodTrends;
+      final daily = (results[1] as List<DailyInsight>)
+        ..sort((a, b) => a.date.compareTo(b.date));
+      setState(() {
+        _summary = summary;
+        _dailyInsights = daily;
+        _isLoading = false;
+      });
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.detail;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Unable to load insights. Check your connection and try again.';
+        _isLoading = false;
+      });
     }
   }
 
-  Future<void> _loadDailyInsights() async {
-    try {
-      final response = await ApiService.get('/insights/daily');
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        setState(() {
-          _dailyInsights = List<Map<String, dynamic>>.from(data['daily_insights'] ?? []);
-        });
-      }
-    } catch (e) {
-      // ignore
+  String _shortDate(String isoDate) {
+    final parts = isoDate.split('-');
+    if (parts.length == 3) {
+      return '${parts[1]}/${parts[2]}';
     }
+    return isoDate;
   }
 
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return Center(
+        child: Semantics(
+          label: 'Loading mood insights',
+          child: const CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (_error != null && _summary == null) {
+      return ErrorStateView(
+        title: 'Could not load insights',
+        message: _error!,
+        onRetry: _loadAll,
+      );
+    }
+
+    final summary = _summary ?? MoodTrends();
+    final textTheme = Theme.of(context).textTheme;
+
+    if (summary.totalEntries == 0) {
+      return RefreshIndicator(
+        onRefresh: _loadAll,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            const SizedBox(height: 60),
+            EmptyStateView(
+              icon: Icons.insights_outlined,
+              title: 'No insights yet',
+              subtitle:
+                  'Write and analyze a few journal entries to see your mood patterns and themes.',
+              actionLabel: 'Refresh',
+              onAction: _loadAll,
+            ),
+          ],
+        ),
+      );
     }
 
     return RefreshIndicator(
-      onRefresh: () async {
-        await _loadInsights();
-        await _loadDailyInsights();
-      },
+      onRefresh: _loadAll,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildStatCard('Total Entries', _totalEntries.toString(), Icons.book, Colors.blue),
+            if (_error != null) ...[
+              InlineErrorBanner(
+                message: _error!,
+                onDismiss: () => setState(() => _error = null),
+              ),
+              const SizedBox(height: 12),
+            ],
+            Text(
+              'Last ${summary.periodDays} days',
+              style: textTheme.labelMedium,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildStatCard(
+                    context,
+                    label: 'Entries',
+                    value: '${summary.totalEntries}',
+                    icon: Icons.auto_stories_outlined,
+                    bg: AppColors.primarySoft,
+                    fg: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildStatCard(
+                    context,
+                    label: 'Avg Mood',
+                    value: summary.averageMood > 0
+                        ? '${(summary.averageMood * 100).round()}%'
+                        : '—',
+                    icon: Icons.mood_outlined,
+                    bg: AppColors.successBg,
+                    fg: AppColors.successFg,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
-            _buildStatCard('Average Mood', _averageMood > 0 ? _averageMood.toStringAsFixed(1) : '-', Icons.sentiment_satisfied, Colors.green),
-            const SizedBox(height: 12),
-            _buildStatCard('Mood Trend', _moodTrend, Icons.trending_up, Colors.orange),
+            _buildStatCard(
+              context,
+              label: 'Mood Trend',
+              value: TopicLabels.formatMoodTrend(summary.moodTrend),
+              icon: Icons.trending_up,
+              bg: AppColors.infoBg,
+              fg: AppColors.infoFg,
+            ),
             const SizedBox(height: 24),
-            if (_totalEntries > 0) ...[
-              const Text('Mood Over Time', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 16),
-              SizedBox(height: 200, child: _buildMoodChart()),
+            Text('Mood Over Time', style: textTheme.titleLarge),
+            const SizedBox(height: 10),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 18, 18, 12),
+                child: _buildMoodChartSection(context),
+              ),
+            ),
+            if (summary.emotionsDistribution.isNotEmpty) ...[
               const SizedBox(height: 24),
-              if (_emotionsDist.isNotEmpty) ...[
-                const Text('Emotions Distribution', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: _emotionsDist.entries.map((e) => Chip(
-                    label: Text('${e.key}: ${e.value}'),
-                    backgroundColor: Colors.purple[50],
-                  )).toList(),
+              Text('Top Emotions', style: textTheme.titleLarge),
+              const SizedBox(height: 10),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: (summary.emotionsDistribution.entries.toList()
+                          ..sort((a, b) => b.value.compareTo(a.value)))
+                        .map((e) {
+                      return EditorialTag(
+                        label: '${TopicLabels.formatEmotion(e.key)} · ${e.value}',
+                        backgroundColor: AppColors.emotionBg,
+                        foregroundColor: AppColors.emotionFg,
+                      );
+                    }).toList(),
+                  ),
                 ),
-                const SizedBox(height: 16),
-              ],
-              if (_topicsDist.isNotEmpty) ...[
-                const Text('Topics Distribution', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: _topicsDist.entries.take(5).map((e) => Chip(
-                    label: Text('${e.key.replaceAll('topic_', '')}: ${(e.value * 100).toStringAsFixed(0)}%'),
-                    backgroundColor: Colors.blue[50],
-                  )).toList(),
+              ),
+            ],
+            if (summary.topicsDistribution.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              Text('Recurring Themes', style: textTheme.titleLarge),
+              const SizedBox(height: 10),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: (summary.topicsDistribution.entries.toList()
+                          ..sort((a, b) => b.value.compareTo(a.value)))
+                        .take(6)
+                        .map((e) {
+                      return EditorialTag(
+                        label:
+                            '${TopicLabels.formatTopic(e.key)} · ${(e.value * 100).round()}%',
+                        backgroundColor: AppColors.infoBg,
+                        foregroundColor: AppColors.infoFg,
+                      );
+                    }).toList(),
+                  ),
                 ),
-                const SizedBox(height: 16),
-              ],
-            ] else ...[
-              const Center(
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatCard(
+    BuildContext context, {
+    required String label,
+    required String value,
+    required IconData icon,
+    required Color bg,
+    required Color fg,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      label: '$label: $value',
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: fg, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(height: 48),
-                    Icon(Icons.insights, size: 64, color: Colors.grey),
-                    SizedBox(height: 16),
-                    Text('No insights yet', style: TextStyle(fontSize: 18, color: Colors.grey)),
-                    SizedBox(height: 8),
-                    Text('Write some journal entries to see your mood trends!', style: TextStyle(color: Colors.grey), textAlign: TextAlign.center),
+                    Text(label, style: textTheme.bodySmall),
+                    const SizedBox(height: 2),
+                    Text(
+                      value,
+                      style: textTheme.titleLarge,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 ),
               ),
             ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatCard(String title, String value, IconData icon, Color color) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(icon, color: color, size: 32),
-            ),
-            const SizedBox(width: 16),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 14, color: Colors.grey)),
-                const SizedBox(height: 4),
-                Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMoodChart() {
-    // Sample data - will be replaced with real data from API
-    return LineChart(
-      LineChartData(
-        gridData: const FlGridData(show: false),
-        titlesData: const FlTitlesData(show: false),
-        borderData: FlBorderData(show: false),
-        lineBarsData: [
-          LineChartBarData(
-            spots: const [
-              FlSpot(0, 0.5),
-              FlSpot(1, 0.7),
-              FlSpot(2, 0.6),
-              FlSpot(3, 0.8),
-              FlSpot(4, 0.9),
-            ],
-            isCurved: true,
-            color: Colors.deepPurple,
-            barWidth: 3,
-            dotData: const FlDotData(show: true),
           ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMoodChartSection(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    if (_dailyInsights.length < 2) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 8),
+        child: Column(
+          children: [
+            const Icon(Icons.show_chart, size: 28, color: AppColors.inkSecondary),
+            const SizedBox(height: 8),
+            Text(
+              _dailyInsights.isEmpty
+                  ? 'Daily mood points will appear once entries are analyzed.'
+                  : 'Write on at least 2 days to chart your mood trend over time.',
+              style: textTheme.bodyMedium?.copyWith(color: AppColors.inkSecondary),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      );
+    }
+
+    final spots = <FlSpot>[
+      for (int i = 0; i < _dailyInsights.length; i++)
+        FlSpot(i.toDouble(), _dailyInsights[i].averageMood.clamp(0.0, 1.0)),
+    ];
+
+    final step = (_dailyInsights.length / 4).ceil().clamp(1, _dailyInsights.length);
+
+    return Semantics(
+      label:
+          'Daily mood chart across ${_dailyInsights.length} days, latest mood ${(_dailyInsights.last.averageMood * 100).round()} percent',
+      child: SizedBox(
+        height: 210,
+        child: LineChart(
+          LineChartData(
+            minY: 0,
+            maxY: 1,
+            gridData: FlGridData(
+              show: true,
+              drawVerticalLine: false,
+              horizontalInterval: 0.25,
+              getDrawingHorizontalLine: (_) => const FlLine(
+                color: AppColors.border,
+                strokeWidth: 1,
+                dashArray: [4, 4],
+              ),
+            ),
+            borderData: FlBorderData(show: false),
+            titlesData: FlTitlesData(
+              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              leftTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 36,
+                  interval: 0.5,
+                  getTitlesWidget: (value, _) {
+                    return Text(
+                      '${(value * 100).round()}%',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.inkSecondary,
+                      ),
+                    );
+                  },
+                ),
+              ),
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 26,
+                  interval: step.toDouble(),
+                  getTitlesWidget: (value, _) {
+                    final idx = value.toInt();
+                    if (idx < 0 || idx >= _dailyInsights.length) {
+                      return const SizedBox.shrink();
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        _shortDate(_dailyInsights[idx].date),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.inkSecondary,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            lineTouchData: LineTouchData(
+              handleBuiltInTouches: true,
+              touchTooltipData: LineTouchTooltipData(
+                tooltipBgColor: AppColors.ink,
+                getTooltipItems: (touchedSpots) {
+                  return touchedSpots.map((spot) {
+                    final idx = spot.x.toInt().clamp(0, _dailyInsights.length - 1);
+                    final day = _dailyInsights[idx];
+                    return LineTooltipItem(
+                      '${day.date}\nMood: ${(day.averageMood * 100).round()}% (${day.entriesCount})',
+                      const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    );
+                  }).toList();
+                },
+              ),
+            ),
+            lineBarsData: [
+              LineChartBarData(
+                spots: spots,
+                isCurved: true,
+                preventCurveOverShooting: true,
+                color: AppColors.primary,
+                barWidth: 2.5,
+                dotData: const FlDotData(show: true),
+                belowBarData: BarAreaData(
+                  show: true,
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

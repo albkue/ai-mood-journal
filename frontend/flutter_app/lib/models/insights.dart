@@ -1,5 +1,6 @@
-/// Mirrors backend: ML insights responses
+/// Mirrors backend: GET /insights/summary response
 class MoodTrends {
+  final int totalEntries;
   final double averageMood;
   final String moodTrend; // improving | declining | stable | no_data
   final double moodVolatility;
@@ -10,6 +11,7 @@ class MoodTrends {
   final int periodDays;
 
   MoodTrends({
+    this.totalEntries = 0,
     this.averageMood = 0.0,
     this.moodTrend = "no_data",
     this.moodVolatility = 0.0,
@@ -22,6 +24,7 @@ class MoodTrends {
 
   factory MoodTrends.fromJson(Map<String, dynamic> json) {
     return MoodTrends(
+      totalEntries: json['total_entries'] as int? ?? 0,
       averageMood: (json['average_mood'] as num?)?.toDouble() ?? 0.0,
       moodTrend: json['mood_trend'] as String? ?? "no_data",
       moodVolatility: (json['mood_volatility'] as num?)?.toDouble() ?? 0.0,
@@ -50,7 +53,7 @@ class MoodTrends {
   }
 }
 
-/// Mirrors backend: GET /ml/daily-insights response
+/// Mirrors backend: GET /insights/daily response
 class DailyInsight {
   final String date;
   final int entriesCount;
@@ -84,7 +87,7 @@ class DailyInsight {
   }
 }
 
-/// Mirrors backend: GET /ml/streaks response
+/// Mirrors backend: GET /insights/streaks response
 class MoodStreaks {
   final int currentStreak;
   final int longestStreak;
@@ -112,7 +115,7 @@ class MoodStreaks {
   }
 }
 
-/// Mirrors backend: GET /ml/time-of-day response
+/// Mirrors backend: GET /insights/time-of-day response
 class TimeOfDayEffects {
   final TimeOfDayMood morning;
   final TimeOfDayMood afternoon;
@@ -167,7 +170,7 @@ class TimeOfDayMood {
   }
 }
 
-/// Mirrors backend: GET /ml/weekly-patterns response
+/// Mirrors backend: GET /insights/weekly response
 class WeeklyPatterns {
   final double weekdayAvg;
   final double weekendAvg;
