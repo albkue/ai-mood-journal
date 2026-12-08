@@ -67,3 +67,16 @@ jobs:
           python-version: "3.11"
       - run: pip install fastapi==0.104.1 pydantic==2.5.0 pydantic-settings==2.1.0 pytest==7.4.3 httpx==0.25.2
       - run: python -m pytest -q
+
+  flutter:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter test test/api_error_and_models_test.dart

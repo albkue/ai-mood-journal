@@ -17,9 +17,7 @@ class AuthService {
     if (response.statusCode == 200) {
       return User.fromJson(jsonDecode(response.body));
     } else {
-      throw Exception(
-        jsonDecode(response.body)['detail'] ?? 'Registration failed',
-      );
+      throw ApiService.parseError(response);
     }
   }
 
@@ -35,7 +33,7 @@ class AuthService {
       await ApiService.saveRefreshToken(data['refresh_token']);
       return data['access_token'];
     } else {
-      throw Exception('Invalid credentials');
+      throw ApiService.parseError(response);
     }
   }
 

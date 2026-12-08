@@ -27,7 +27,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
 
   Future<void> _loadInsights() async {
     try {
-      final response = await ApiService.get('/ml/insights');
+      final response = await ApiService.get('/insights/summary');
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         setState(() {
@@ -48,7 +48,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
 
   Future<void> _loadDailyInsights() async {
     try {
-      final response = await ApiService.get('/ml/daily-insights');
+      final response = await ApiService.get('/insights/daily');
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         setState(() {
