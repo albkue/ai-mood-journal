@@ -1,0 +1,134 @@
+# Production Docker Compose stack for Coolify (Phase 6)
+#
+# Rules enforced:
+# - Postgres is internal only (no published ports); credentials come from Coolify secrets.
+# - ml-service is internal only (no published ports, no Traefik labels) and requires X-Internal-Token.
+# - `migrate` runs `alembic upgrade head` once before `api` and `worker` start.
+# - `api` and `worker` share the slim backend image (no torch/transformers).
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:?DB_USER is required}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      POSTGRES_DB: ${DB_NAME:-mood_journal}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME:-mood_journal}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: ../backend/fastapi_server
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      ENV: prod
+      DB_USER: ${DB_USER:?DB_USER is required}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-mood_journal}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY (>=32 chars) is required}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["alembic", "upgrade", "head"]
+
+  ml-service:
+    build:
+      context: ..
+      dockerfile: ml_service/Dockerfile
+    restart: unless-stopped
+    environment:
+      ENV: prod
+      INTERNAL_TOKEN: ${ML_INTERNAL_TOKEN:?ML_INTERNAL_TOKEN (>=16 chars) is required}
+      EMOTION_PREDICTOR_TYPE: ${EMOTION_PREDICTOR_TYPE:-bert}
+      TOPIC_MODELER_TYPE: ${TOPIC_MODELER_TYPE:-gensim}
+      ALLOW_EXTERNAL_LLM: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/ready', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  api:
+    build:
+      context: ../backend/fastapi_server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      ENV: prod
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DB_USER: ${DB_USER:?DB_USER is required}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-mood_journal}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY (>=32 chars) is required}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
+      TRUST_PROXY_HEADERS: "true"
+      ML_MODE: http
+      ML_SERVICE_URL: http://ml-service:8001
+      ML_INTERNAL_TOKEN: ${ML_INTERNAL_TOKEN:?ML_INTERNAL_TOKEN is required}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--workers",
+        "2",
+        "--proxy-headers",
+        "--forwarded-allow-ips",
+        "*",
+      ]
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    build:
+      context: ../backend/fastapi_server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      ENV: prod
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DB_USER: ${DB_USER:?DB_USER is required}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-mood_journal}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+      ML_MODE: http
+      ML_SERVICE_URL: http://ml-service:8001
+      ML_INTERNAL_TOKEN: ${ML_INTERNAL_TOKEN:?ML_INTERNAL_TOKEN is required}
+      WORKER_POLL_INTERVAL: ${WORKER_POLL_INTERVAL:-2.0}
+      WORKER_BATCH_SIZE: ${WORKER_BATCH_SIZE:-10}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      ml-service:
+        condition: service_healthy
+    command: ["python", "-m", "app.analysis.worker"]
+
+volumes:
+  postgres_data:

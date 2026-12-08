@@ -76,21 +76,17 @@ Router → Service → Repository → Database
 **Directory Structure:**
 ```
 app/
-├── main.py              # FastAPI app entry
-├── database.py          # Database connection
-├── models.py            # SQLAlchemy models
-├── schemas.py           # Pydantic schemas
-├── auth.py              # JWT authentication
-├── repositories/
-│   ├── user_repository.py
-│   └── journal_repository.py
-├── routers/
-│   ├── auth.py
-│   ├── journal.py
-│   └── ml.py
-└── services/
-    └── journal_service.py
+├── main.py              # FastAPI app: middleware, routers, error handlers
+├── core/                # cross-cutting: config, db, security (JWT), errors,
+│                        # logging, request_id, base repository
+├── auth/                # router, service, repository, models (User), schemas
+├── journal/             # router, service, repository, models (JournalEntry), schemas
+├── analysis/            # router for /ml endpoints (insights move to insights/ in 3.4)
+└── shared/              # sanitization helpers
 ```
+
+Module rule: a module may import `core/`, `shared/` and other modules' services/models,
+never another module's repository.
 
 **API Endpoints:**
 | Router | Base Path | Description |

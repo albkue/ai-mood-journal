@@ -1,0 +1,3 @@
+# In-process ML runtime (ML_MODE=inprocess). Moves to ml_service in Phase 4.
+transformers>=4.35.0
+torch>=2.1.0

@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   db:
     image: postgres:16-alpine
@@ -9,7 +7,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: mood_journal
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,10 +16,26 @@ services:
       timeout: 5s
       retries: 5
 
+  # Throwaway Postgres for backend tests: `docker compose --profile test up -d db-test`
+  db-test:
+    image: postgres:16-alpine
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: mood_journal_test
+    ports:
+      - "5434:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   backend:
-    build: 
-      context: .
-      dockerfile: backend/fastapi_server/Dockerfile
+    build: ./backend/fastapi_server
     container_name: mood_journal_backend
     environment:
       DB_USER: postgres
@@ -30,8 +44,7 @@ services:
       DB_PORT: 5432
       DB_NAME: mood_journal
       SECRET_KEY: your-secret-key-change-this-in-production
-    env_file:
-      - ./ml/.env
+      ENV: dev
     ports:
       - "8000:8000"
     depends_on:
@@ -40,7 +53,7 @@ services:
     volumes:
       - ./backend/fastapi_server:/app
       - ./ml:/ml
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 
 volumes:
   postgres_data:

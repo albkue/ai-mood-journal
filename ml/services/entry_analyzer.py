@@ -11,7 +11,6 @@ Called asynchronously via BackgroundTasks for each new/updated entry.
 from typing import Dict, Any, Tuple
 from services.emotion_predictor import get_predictor, EmotionLabel
 from services.topic_modeler import get_topic_modeler
-from services.insights_aggregator import get_insights_aggregator
 
 
 class EntryAnalyzer:
@@ -67,35 +66,6 @@ class EntryAnalyzer:
             "topics_distribution": topics_dist,
             "combined_insight": combined_insight
         }
-    
-    def analyze_with_explanation(self, text: str, user_entries: list = None) -> Dict[str, Any]:
-        """
-        Analyze entry with human-readable explanation.
-        
-        Args:
-            text: Journal entry text
-            user_entries: All user's previous entries (for pattern context)
-        
-        Returns:
-            Same as analyze() + 'explanation' field
-        """
-        result = self.analyze(text)
-        
-        # Generate explanation if we have historical data
-        if user_entries:
-            aggregator = get_insights_aggregator()
-            explanation = aggregator.get_entry_explanation(
-                {
-                    'dominant_topic': result['dominant_topic'],
-                    'sentiment_label': result['emotion']
-                },
-                user_entries
-            )
-            result['explanation'] = explanation
-        else:
-            result['explanation'] = f"Predicted '{result['emotion']}' based on text analysis."
-        
-        return result
     
     def analyze_with_details(self, text: str) -> Dict[str, Any]:
         """Same as analyze() - now includes distributions by default."""

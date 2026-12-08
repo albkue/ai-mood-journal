@@ -8,17 +8,12 @@ RUN apt-get update && apt-get install -y \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements and install Python dependencies
-COPY backend/fastapi_server/requirements.txt .
-COPY ml/requirements.txt ./ml_requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt -r ml_requirements.txt
-
-# Download NLTK data during build to avoid runtime delays
-RUN python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab'); nltk.download('stopwords'); nltk.download('wordnet')"
+# Copy requirements and install Python dependencies (slim: no torch/transformers, ADR-001)
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
-COPY backend/fastapi_server /app
-COPY ml /ml
+COPY . .
 
 # Expose port
 EXPOSE 8000

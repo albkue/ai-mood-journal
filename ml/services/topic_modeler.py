@@ -11,6 +11,8 @@ system (EntryAnalyzer, InsightsAggregator) doesn't care which one is used.
 
 Configuration via environment variables:
 - TOPIC_MODELER_TYPE: "gensim" | "llm" | "zeroshot" (default: "gensim")
+- ALLOW_EXTERNAL_LLM: must be "true" for "llm" to take effect. The LLM modeler
+  sends journal text to a third party, so it is opt-in; otherwise gensim is used.
 - LLM_PROVIDER: "gemini" | "openai" (default: "gemini")
 - GEMINI_API_KEY / OPENAI_API_KEY: API keys for LLM provider
 """
@@ -410,7 +412,6 @@ Important: Only return the JSON, no other text. Topics should be relevant to men
             
         except (json.JSONDecodeError, KeyError, ValueError) as e:
             print(f"  Failed to parse LLM response: {e}")
-            print(f"  Raw response: {response[:200]}")
             return {}
 
 
@@ -527,6 +528,10 @@ class ZeroShotTopicModeler(TopicModelerBase):
 
 _modeler = None
 
+def external_llm_allowed() -> bool:
+    return os.environ.get("ALLOW_EXTERNAL_LLM", "").strip().lower() == "true"
+
+
 def get_topic_modeler(
     model_type: str = None,
     num_topics: int = 20,
@@ -559,6 +564,11 @@ def get_topic_modeler(
     print(f"Initializing TopicModeler (type={model_type})...")
     
     if model_type == "gensim":
+        _modeler = GensimLDATopicModeler(num_topics=num_topics)
+    
+    elif model_type == "llm" and not external_llm_allowed():
+        print("  TOPIC_MODELER_TYPE=llm ignored: set ALLOW_EXTERNAL_LLM=true to send "
+              "journal text to an external LLM. Falling back to gensim")
         _modeler = GensimLDATopicModeler(num_topics=num_topics)
     
     elif model_type == "llm":

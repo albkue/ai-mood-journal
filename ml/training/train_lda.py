@@ -14,7 +14,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from services.topic_modeler import get_topic_modeler
 
 
-def train_lda_from_entries(entries_texts: list, num_topics: int = 5):
+def train_lda_from_entries(entries_texts: list, num_topics: int = 20):
     """
     Train LDA model on journal entries.
     

@@ -1,243 +1,333 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../core/api_error.dart';
+import '../core/topic_labels.dart';
 import '../models/journal_entry.dart';
-import '../services/api_service.dart';
+import '../services/journal_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/state_views.dart';
+import 'entry_detail_screen.dart';
 
 class EntriesListScreen extends StatefulWidget {
-  const EntriesListScreen({super.key});
+  final ValueNotifier<int>? refreshTrigger;
+
+  const EntriesListScreen({super.key, this.refreshTrigger});
 
   @override
   State<EntriesListScreen> createState() => _EntriesListScreenState();
 }
 
 class _EntriesListScreenState extends State<EntriesListScreen> {
-  List<JournalEntry> _entries = [];
+  final TextEditingController _searchController = TextEditingController();
+  List<JournalEntry> _entries = const [];
   bool _isLoading = true;
+  String? _error;
+  String _statusFilter = 'all';
 
   @override
   void initState() {
     super.initState();
-    _loadEntries();
+    widget.refreshTrigger?.addListener(_loadEntries);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadEntries());
+  }
+
+  @override
+  void dispose() {
+    widget.refreshTrigger?.removeListener(_loadEntries);
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadEntries() async {
-    setState(() => _isLoading = true);
+    if (!mounted) return;
+    setState(() {
+      if (_entries.isEmpty) _isLoading = true;
+      _error = null;
+    });
+
     try {
-      final response = await ApiService.get('/journal/entries');
-      if (response.statusCode == 200) {
-        final List<dynamic> data = jsonDecode(response.body);
-        setState(() {
-          _entries = data.map((json) => JournalEntry.fromJson(json)).toList();
-          _isLoading = false;
-        });
-      } else {
-        setState(() => _isLoading = false);
-      }
-    } catch (e) {
-      setState(() => _isLoading = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load entries: $e')),
-        );
-      }
+      final repo = Provider.of<JournalRepository>(context, listen: false);
+      final data = await repo.listEntries();
+      if (!mounted) return;
+      setState(() {
+        _entries = data;
+        _isLoading = false;
+      });
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.detail;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Unable to load your entries. Check your connection and try again.';
+        _isLoading = false;
+      });
     }
   }
 
+  List<JournalEntry> get _filteredEntries {
+    final query = _searchController.text.trim().toLowerCase();
+    return _entries.where((entry) {
+      if (_statusFilter != 'all' && entry.analysisStatus != _statusFilter) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+      return entry.title.toLowerCase().contains(query) ||
+          entry.content.toLowerCase().contains(query) ||
+          (entry.sentimentLabel?.toLowerCase().contains(query) ?? false);
+    }).toList();
+  }
+
   String _formatDate(DateTime date) {
-    return '${date.day}/${date.month}/${date.year}';
+    final local = date.toLocal();
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${months[local.month - 1]} ${local.day}, ${local.year}';
   }
 
-  String _getEmotionEmoji(String? label) {
-    if (label == null) return '😐';
-    final emotionMap = {
-      'joy': '😊',
-      'love': '❤️',
-      'gratitude': '🙏',
-      'excitement': '🤩',
-      'pride': '🦁',
-      'relief': '😌',
-      'admiration': '👏',
-      'amusement': '😄',
-      'approval': '👍',
-      'caring': '🤗',
-      'curiosity': '🤔',
-      'desire': '💫',
-      'optimism': '🌅',
-      'realization': '💡',
-      'confusion': '😕',
-      'surprise': '😮',
-      'annoyance': '😒',
-      'disappointment': '😞',
-      'disapproval': '👎',
-      'nervousness': '😰',
-      'remorse': '🥺',
-      'anger': '😡',
-      'disgust': '🤢',
-      'embarrassment': '😳',
-      'fear': '😨',
-      'grief': '😢',
-      'sadness': '😭',
-      'neutral': '😐',
-    };
-    return emotionMap[label.toLowerCase()] ?? '😐';
-  }
-
-  Color _getMoodColor(double? score) {
-    if (score == null) return Colors.grey;
-    if (score >= 0.8) return Colors.green;
-    if (score >= 0.5) return Colors.lightGreen;
-    if (score >= 0.3) return Colors.orange;
-    return Colors.red;
+  Future<void> _openEntry(JournalEntry entry) async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => EntryDetailScreen(entry: entry)),
+    );
+    if (mounted) {
+      await _loadEntries();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (_entries.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: _loadEntries,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          child: Container(
-            height: MediaQuery.of(context).size.height * 0.7,
-            alignment: Alignment.center,
-            child: const Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.book, size: 64, color: Colors.grey),
-                SizedBox(height: 16),
-                Text(
-                  'No entries yet',
-                  style: TextStyle(fontSize: 18, color: Colors.grey, fontWeight: FontWeight.bold),
-                ),
-                SizedBox(height: 8),
-                Text(
-                  'Start writing your first journal entry!',
-                  style: TextStyle(color: Colors.grey),
-                ),
-              ],
-            ),
-          ),
+      return Center(
+        child: Semantics(
+          label: 'Loading journal entries',
+          child: const CircularProgressIndicator(),
         ),
       );
     }
 
+    if (_error != null && _entries.isEmpty) {
+      return ErrorStateView(
+        title: 'Could not load entries',
+        message: _error!,
+        onRetry: _loadEntries,
+      );
+    }
+
+    if (_entries.isEmpty) {
+      return EmptyStateView(
+        icon: Icons.auto_stories_outlined,
+        title: 'No entries yet',
+        subtitle:
+            'Your reflections will appear here once you write your first journal entry.',
+        actionLabel: 'Refresh',
+        onAction: _loadEntries,
+      );
+    }
+
+    final filtered = _filteredEntries;
+
     return RefreshIndicator(
       onRefresh: _loadEntries,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: _entries.length,
-        itemBuilder: (context, index) {
-          final entry = _entries[index];
-          final emoji = _getEmotionEmoji(entry.sentimentLabel);
-          final moodColor = _getMoodColor(entry.moodScore);
-
-          return Card(
-            margin: const EdgeInsets.only(bottom: 16),
-            elevation: 2,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Column(
+              children: [
+                if (_error != null) ...[
+                  InlineErrorBanner(
+                    message: _error!,
+                    onDismiss: () => setState(() => _error = null),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                TextField(
+                  controller: _searchController,
+                  onChanged: (_) => setState(() {}),
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: 'Search entries or emotions...',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() {});
+                            },
+                            icon: const Icon(Icons.close),
+                            tooltip: 'Clear search',
+                          )
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
                     children: [
-
-                      Text(
-                        _formatDate(entry.createdAt),
-                        style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold),
-                      ),
-                      if (entry.analysisStatus == 'completed') ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: moodColor.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            children: [
-                              Text(
-                                emoji,
-                                style: const TextStyle(fontSize: 16),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                entry.sentimentLabel?.toUpperCase() ?? 'NEUTRAL',
-                                style: TextStyle(
-                                  color: moodColor,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ] else ...[
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      ],
+                      _buildFilterChip('all', 'All (${_entries.length})'),
+                      const SizedBox(width: 8),
+                      _buildFilterChip('analyzed', 'Analyzed'),
+                      const SizedBox(width: 8),
+                      _buildFilterChip('pending', 'Pending'),
+                      const SizedBox(width: 8),
+                      _buildFilterChip('failed', 'Failed'),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    entry.content,
-                    style: const TextStyle(fontSize: 16, height: 1.4),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: filtered.isEmpty
+                ? EmptyStateView(
+                    icon: Icons.filter_list_off,
+                    title: 'No matching entries',
+                    subtitle: 'Try clearing your search or status filter.',
+                    actionLabel: 'Clear filters',
+                    onAction: () {
+                      _searchController.clear();
+                      setState(() => _statusFilter = 'all');
+                    },
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      return _buildEntryCard(context, filtered[index]);
+                    },
                   ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChip(String value, String label) {
+    final selected = _statusFilter == value;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => setState(() => _statusFilter = value),
+      selectedColor: AppColors.primarySoft,
+      labelStyle: TextStyle(
+        color: selected ? AppColors.primary : AppColors.inkSecondary,
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        fontSize: 13,
+      ),
+      side: BorderSide(
+        color: selected ? AppColors.primary : AppColors.border,
+      ),
+    );
+  }
+
+  Widget _buildEntryCard(BuildContext context, JournalEntry entry) {
+    final textTheme = Theme.of(context).textTheme;
+    final title = entry.title.isEmpty ? 'Untitled entry' : entry.title;
+    final preview = entry.content.length > 130
+        ? '${entry.content.substring(0, 130)}...'
+        : entry.content;
+
+    final topEmotions = entry.emotionDistribution == null
+        ? const <MapEntry<String, double>>[]
+        : (entry.emotionDistribution!.entries.toList()
+              ..sort((a, b) => b.value.compareTo(a.value)))
+            .take(2)
+            .toList();
+
+    return Semantics(
+      button: true,
+      label:
+          '$title, ${_formatDate(entry.createdAt)}, status ${entry.analysisStatus}. Double tap to open.',
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _openEntry(entry),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: textTheme.titleMedium,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _formatDate(entry.createdAt),
+                            style: textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    StatusBadge(status: entry.analysisStatus),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  preview,
+                  style: textTheme.bodyMedium,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (entry.moodScore != null ||
+                    topEmotions.isNotEmpty ||
+                    entry.dominantTopic != null) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      if (entry.dominantTopic != null && entry.analysisStatus == 'completed')
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple[50],
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.tag, size: 14, color: Colors.deepPurple),
-                              const SizedBox(width: 4),
-                              Text(
-                                entry.dominantTopic!,
-                                style: const TextStyle(
-                                  color: Colors.deepPurple,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      else
-                        const Text(
-                          'Analyzing theme...',
-                          style: TextStyle(color: Colors.grey, fontStyle: FontStyle.italic, fontSize: 12),
-                        ),
                       if (entry.moodScore != null)
-                        Text(
-                          'Mood: ${(entry.moodScore! * 100).toStringAsFixed(0)}%',
-                          style: TextStyle(
-                            color: moodColor,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
+                        EditorialTag(
+                          label:
+                              '${TopicLabels.formatMoodCategory(entry.moodCategory, entry.moodScore)} · ${entry.moodScore!.toStringAsFixed(1)}',
+                          backgroundColor: entry.moodScore! >= 0.5
+                              ? AppColors.successBg
+                              : AppColors.warningBg,
+                          foregroundColor: entry.moodScore! >= 0.5
+                              ? AppColors.successFg
+                              : AppColors.warningFg,
+                          icon: Icons.mood_outlined,
+                          semanticsLabel:
+                              'Mood ${TopicLabels.formatMoodCategory(entry.moodCategory, entry.moodScore)}, score ${entry.moodScore!.toStringAsFixed(1)}',
+                        ),
+                      for (final e in topEmotions)
+                        EditorialTag(
+                          label:
+                              '${TopicLabels.formatEmotion(e.key)} ${(e.value * 100).toStringAsFixed(0)}%',
+                          backgroundColor: AppColors.emotionBg,
+                          foregroundColor: AppColors.emotionFg,
+                        ),
+                      if (entry.dominantTopic != null)
+                        EditorialTag(
+                          label: TopicLabels.formatTopic(entry.dominantTopic!),
+                          backgroundColor: AppColors.infoBg,
+                          foregroundColor: AppColors.infoFg,
                         ),
                     ],
                   ),
                 ],
-              ),
+              ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
