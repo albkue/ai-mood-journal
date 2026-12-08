@@ -37,7 +37,7 @@ jobs:
           cache-dependency-path: backend/fastapi_server/requirements*.txt
       # requirements-ml.txt (torch) is not needed: tests use a fake analyzer.
       - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q
+      - run: python -m pytest --cov=app --cov-report=term-missing --cov-fail-under=80 -q
 
   ml:
     runs-on: ubuntu-latest

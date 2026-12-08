@@ -48,7 +48,7 @@
 | 3.4 | Insights aggregator into backend insights module | done (branch phase3/insights-module); 105 backend + 11 ML tests |
 | 3.5 | DTO validators (password/username/content limits, list cap) | done (branch phase3/dto-validation); 117 tests |
 | 3.6 | Repositories stop committing; services own transactions | done (branch phase3/service-transactions); 125 tests |
-| 3.7 | Coverage >= 80% on backend/app | todo |
+| 3.7 | Coverage >= 80% on backend/app | done (branch phase3/coverage); 94% coverage, 125 tests, CI gate enforced |
 
 ## Phase gates (all required before next phase)
 CI green, characterization tests green, staging deploy, smoke test, user sign-off.
