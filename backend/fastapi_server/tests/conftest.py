@@ -107,7 +107,7 @@ def clean_state():
     _reset_rate_limits()
     yield
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE journal_entries, users RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE refresh_tokens, journal_entries, users RESTART IDENTITY CASCADE"))
 
 
 _seq = count(1)

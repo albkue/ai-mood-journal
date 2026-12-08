@@ -146,12 +146,13 @@ def test_refresh_with_garbage_is_401(client):
     assert_error(r, 401, "invalid_token", "Invalid refresh token")
 
 
-def test_refresh_token_still_valid_after_rotation_known_gap(client):
-    # Rotation issues a new refresh token but never revokes the old one (Phase 5: jti table).
+def test_refresh_token_revoked_after_rotation(client):
+    # Fixed in Phase 5 (was *_known_gap): rotation revokes the old jti in refresh_tokens.
     _register(client)
     old = _login(client).json()["refresh_token"]
     client.post(f"{API}/refresh", json={"refresh_token": old})
-    assert client.post(f"{API}/refresh", json={"refresh_token": old}).status_code == 200
+    r = client.post(f"{API}/refresh", json={"refresh_token": old})
+    assert_error(r, 401, "invalid_token", "Invalid refresh token")
 
 
 # --- protected routes -------------------------------------------------------

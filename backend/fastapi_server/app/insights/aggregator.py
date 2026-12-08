@@ -12,7 +12,7 @@ Reads from DB (pre-computed per-entry data). Stateless: no caching, so results
 can never leak between users.
 """
 from typing import List, Dict, Any
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from collections import defaultdict
 import statistics
 
@@ -41,7 +41,7 @@ class InsightsAggregator:
             }
         """
         # Filter to period
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
         scored_entries = [
             e for e in entries
             if e.get('mood_score') is not None
@@ -608,13 +608,17 @@ class InsightsAggregator:
         return {k: round(v / total, 3) for k, v in sorted(topic_counts.items(), key=lambda x: x[1], reverse=True)}
     
     def _parse_date(self, date_val) -> datetime:
-        """Parse date from various formats."""
+        """Parse date from various formats and normalize to UTC-aware datetime."""
         if isinstance(date_val, datetime):
-            return date_val
-        try:
-            return datetime.fromisoformat(str(date_val))
-        except:
-            return datetime.utcnow()
+            dt = date_val
+        else:
+            try:
+                dt = datetime.fromisoformat(str(date_val).replace("Z", "+00:00"))
+            except Exception:
+                return datetime.now(timezone.utc)
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
     
     def _format_date(self, date_val) -> str:
         """Format date as YYYY-MM-DD."""
