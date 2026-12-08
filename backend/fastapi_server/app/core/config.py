@@ -43,6 +43,13 @@ class Settings(BaseSettings):
     db_port: int = 5432
     db_name: str = "mood_journal"
 
+    # ML inference client (ADR-001: "http" in prod, "inprocess" transitional fallback)
+    ml_mode: Literal["inprocess", "http"] = "inprocess"
+    ml_service_url: str = "http://ml-service:8001"
+    ml_internal_token: str = ""
+    ml_timeout_seconds: float = 10.0
+    ml_max_retries: int = 2
+
     # Comma-separated list of allowed CORS origins
     cors_origins: str = (
         "http://localhost:3000,http://localhost:8080,"

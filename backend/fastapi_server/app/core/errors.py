@@ -72,6 +72,10 @@ class AnalysisNotFailed(AppError):
     status_code, code, detail = 400, "analysis_not_failed", "Entry is not in failed state"
 
 
+class MLUnavailable(AppError):
+    status_code, code, detail = 503, "ml_unavailable", "ML inference service unavailable"
+
+
 def error_response(request: Request, status_code: int, code: str, detail: str,
                    errors: list = None, headers: dict = None) -> JSONResponse:
     request_id = getattr(request.state, "request_id", None)

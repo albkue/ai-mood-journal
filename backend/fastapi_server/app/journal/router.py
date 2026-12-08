@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 from app.journal import export, schemas
 from app.auth.models import User
+from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.security import get_current_active_user
 from app.core.errors import BadRequest
@@ -32,8 +33,9 @@ def create_entry(
     
     new_entry = journal_service.create_entry(db, current_user, title, content)
     
-    # Schedule ML analysis as background task
-    background_tasks.add_task(analysis_service.run_job, new_entry.id, current_user.id)
+    # Transitional inprocess mode runs BackgroundTasks; http mode delegates to the worker (ADR-002).
+    if get_settings().ml_mode == "inprocess":
+        background_tasks.add_task(analysis_service.run_job, new_entry.id, current_user.id)
     
     return new_entry
 
@@ -80,8 +82,8 @@ def update_entry(
         db, current_user, entry_id,
         content, title
     )
-    # Re-trigger ML analysis if content changed
-    if content is not None:
+    # Re-trigger ML analysis if content changed (inprocess mode only; http mode uses worker)
+    if content is not None and get_settings().ml_mode == "inprocess":
         background_tasks.add_task(analysis_service.run_job, updated_entry.id, current_user.id)
     return updated_entry
 
@@ -107,7 +109,8 @@ def retry_analysis(
     """Retry ML analysis for a failed entry."""
     entry = journal_service.get_entry(db, current_user, entry_id)  # raises EntryNotFound
     analysis_service.prepare_retry(db, entry)  # raises AnalysisNotFailed
-    background_tasks.add_task(analysis_service.run_job, entry_id, current_user.id)
+    if get_settings().ml_mode == "inprocess":
+        background_tasks.add_task(analysis_service.run_job, entry_id, current_user.id)
 
     return {"message": "Analysis retry scheduled"}
 

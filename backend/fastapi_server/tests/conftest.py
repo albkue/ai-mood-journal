@@ -29,9 +29,12 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
+from app.analysis.client import InProcessMLClient
 from app.core.db import engine
 from app.main import app
-import services.entry_analyzer as entry_analyzer_module  # importable once app put ml/ on sys.path
+
+InProcessMLClient._ensure_ml_path()
+import services.entry_analyzer as entry_analyzer_module  # noqa: E402
 
 PASSWORD = "correct-horse-battery"
 

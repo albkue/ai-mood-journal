@@ -18,6 +18,10 @@ class JournalEntry(Base):
     emotion_distribution = Column(JSON, nullable=True)  # {"joy": 0.6, "excitement": 0.2}
     topics_distribution = Column(JSON, nullable=True)  # {"topic_7_time": 0.15, "topic_2_like": 0.12}
     analysis_status = Column(String, default="pending")  # pending | analyzed | failed
+    analysis_attempts = Column(Integer, default=0, nullable=False)
+    next_attempt_at = Column(DateTime(timezone=True), nullable=True)
+    analysis_error = Column(String(255), nullable=True)
+    analysis_model_version = Column(String(128), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

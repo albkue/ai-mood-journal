@@ -54,3 +54,16 @@ jobs:
           python-version: "3.11"
       - run: pip install pytest==7.4.3 python-dotenv==1.0.0 requests
       - run: python -m pytest tests -q
+
+  ml-service:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml_service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install fastapi==0.104.1 pydantic==2.5.0 pydantic-settings==2.1.0 pytest==7.4.3 httpx==0.25.2
+      - run: python -m pytest -q
