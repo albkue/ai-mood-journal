@@ -2,11 +2,15 @@
 
 **Feature:** platform-redesign
 **Phase:** Phase 0 signed off (2026-10-23) -> Phase 1 done; gate WAIVED by user 2026-10-23 (CI not yet run on GitHub) -> Phase 2 signed off by user 2026-10-24 (CI/staging waived) -> Phase 3 (Backend modules) in progress
-**Updated:** 2026-10-23
+**Updated:** 2026-11-04
 
 ## Artifacts
 - Spec: `specs/2026-10-23-platform-redesign-design.md` (Approved with adjustments)
-- ADRs: ADR-001 ML inference service boundary, ADR-002 Postgres-backed analysis queue
+- ADRs: ADR-001 ML inference service boundary, ADR-002 Postgres-backed analysis queue, ADR-003 Go backend after redesign (Phase 8, post Phase 7)
+
+## Environment (2026-11-04 check)
+- Backend suite runs 125/125 green in the pinned venv `backend/fastapi_server/.venv` (fastapi==0.104.1, pydantic==2.5.0, bcrypt==4.0.1). Use this venv, not global Python — global env has drifted (fastapi 0.141.1, pydantic 2.12) and 2 tests fail there only due to FastAPI's 401-not-403 behavior change for missing bearer tokens.
+- Test DB: `docker compose --profile test up -d db-test` (localhost:5434); Docker Desktop must be running first.
 
 ## Phase 0 - Stabilize
 | # | Task | Status |
@@ -50,7 +54,7 @@
 CI green, characterization tests green, staging deploy, smoke test, user sign-off.
 
 ## Later phases
-1 Safety net, 2 Foundations, 3 Backend modules, 4 ML extraction, 5 Data hardening, 6 Coolify prod, 7 Flutter + cleanup
+1 Safety net, 2 Foundations, 3 Backend modules, 4 ML extraction, 5 Data hardening, 6 Coolify prod, 7 Flutter + cleanup, 8 Go backend rewrite (user decision 2026-11-04, ADR-003: after Phase 7; ML stays Python per ADR-001)
 
 ## Blockers
 - Phase 0 gate (user decision 2026-10-23): local tests green + user review. Full gate from Phase 1.
