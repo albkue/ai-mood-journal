@@ -2,8 +2,10 @@ import time
 from collections import defaultdict
 from fastapi import FastAPI, Request, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.config import get_settings
+from app.core.db import engine
 from app.core.errors import error_response, register_error_handlers
 from app.core.logging import AccessLogMiddleware, setup_logging
 from app.core.request_id import RequestIdMiddleware
@@ -57,8 +59,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.auth_limits = {"/api/v1/auth/login": 5, "/api/v1/auth/register": 3}
 
     async def dispatch(self, request: Request, call_next):
-        client_ip = request.client.host if request.client else "unknown"
         path = request.url.path
+        if path in ("/health", "/ready"):
+            return await call_next(request)
+
+        client_ip = self._client_ip(request)
         now = time.time()
 
         bucket = path if path in self.auth_limits else "*"
@@ -77,6 +82,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             self._evict_idle(now)
 
         return await call_next(request)
+
+    @staticmethod
+    def _client_ip(request: Request) -> str:
+        if get_settings().trust_proxy_headers:
+            xff = request.headers.get("x-forwarded-for")
+            if xff:
+                first = xff.split(",")[0].strip()
+                if first:
+                    return first
+        return request.client.host if request.client else "unknown"
 
     def _evict_idle(self, now: float):
         for key in [k for k, ts in self.requests.items() if not ts or now - ts[-1] >= self.window_seconds]:
@@ -125,3 +140,19 @@ async def root():
 @app.get("/health")
 async def health_check():
     return {"status": "healthy"}
+
+
+@app.get("/ready")
+async def readiness_check(request: Request):
+    """Readiness probe for Coolify/Traefik: verifies Postgres connectivity."""
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception:
+        return error_response(
+            request,
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "service_unavailable",
+            "Database unavailable",
+        )
+    return {"status": "ready"}
