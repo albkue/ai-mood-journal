@@ -11,6 +11,7 @@ class JournalEntry {
   final Map<String, double>?
   emotionDistribution; // {"joy": 0.6, "excitement": 0.2}
   final Map<String, double>? topicsDistribution; // {"topic_7_time": 0.15}
+  final String? combinedInsight;
   final String analysisStatus; // pending | analyzed | failed
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -26,6 +27,7 @@ class JournalEntry {
     this.dominantTopic,
     this.emotionDistribution,
     this.topicsDistribution,
+    this.combinedInsight,
     this.analysisStatus = "pending",
     required this.createdAt,
     required this.updatedAt,
@@ -43,6 +45,7 @@ class JournalEntry {
       dominantTopic: json['dominant_topic'] as String?,
       emotionDistribution: _parseDoubleMap(json['emotion_distribution']),
       topicsDistribution: _parseDoubleMap(json['topics_distribution']),
+      combinedInsight: json['combined_insight'] as String?,
       analysisStatus: json['analysis_status'] as String? ?? "pending",
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
